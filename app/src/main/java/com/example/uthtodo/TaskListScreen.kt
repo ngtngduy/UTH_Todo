@@ -1,6 +1,8 @@
 package com.example.uthtodo
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,15 +20,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,47 +34,47 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.uthtodo.components.AppBackgroundLight
 import com.example.uthtodo.components.AppBottomBar
 import com.example.uthtodo.components.CategoryPill
 import com.example.uthtodo.components.CircularCheckbox
-import com.example.uthtodo.components.TextDark
-import com.example.uthtodo.components.TextGray
+import com.example.uthtodo.components.PriorityPill
 import com.example.uthtodo.model.Task
+import com.example.uthtodo.ui.theme.UthTheme
 
 @Composable
 fun TaskListScreen(
     taskViewModel: TaskViewModel,
-    onNavigateToHome: () -> Unit,
+    notificationViewModel: NotificationViewModel,
+    onNavigateTab: (String) -> Unit,
     onNavigateToTaskDetail: (Int) -> Unit,
     onNavigateToAddTask: () -> Unit,
-    onNavigateToProfile: () -> Unit
+    onShowToast: (String) -> Unit
 ) {
+    val colors = UthTheme.colors
     val filteredTasks by taskViewModel.filteredTasks.collectAsStateWithLifecycle()
     val uncompletedCount by taskViewModel.uncompletedCount.collectAsStateWithLifecycle()
     val searchQuery by taskViewModel.searchQuery.collectAsStateWithLifecycle()
     val selectedCategory by taskViewModel.selectedCategory.collectAsStateWithLifecycle()
+    val unreadCount by notificationViewModel.unreadCount.collectAsStateWithLifecycle()
 
     val pendingTasks = filteredTasks.filter { !it.done }
     val completedTasks = filteredTasks.filter { it.done }
 
     Scaffold(
-        containerColor = AppBackgroundLight,
+        containerColor = colors.background,
         bottomBar = {
             AppBottomBar(
                 currentRoute = "taskList",
-                onNavigate = { route ->
-                    when (route) {
-                        "home" -> onNavigateToHome()
-                        "profileScreen" -> onNavigateToProfile()
-                    }
-                },
+                unreadNotificationsCount = unreadCount,
+                onNavigate = onNavigateTab,
                 onAddClick = onNavigateToAddTask
             )
         }
@@ -85,10 +85,10 @@ fun TaskListScreen(
                 .padding(innerPadding)
                 .statusBarsPadding()
                 .padding(horizontal = 20.dp),
-            contentPadding = PaddingValues(vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            contentPadding = PaddingValues(top = 16.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // 1. Header: Tiêu đề "Danh sách" & số lượng việc chưa xong
+            // 1. Header: "Danh sách" + total pending count (ignoring filters)
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -97,112 +97,168 @@ fun TaskListScreen(
                 ) {
                     Text(
                         text = "Danh sách",
-                        fontSize = 24.sp,
+                        fontSize = 28.sp,
                         fontWeight = FontWeight.Bold,
-                        color = TextDark
+                        color = colors.textPrimary
                     )
                     Text(
                         text = "$uncompletedCount việc chưa xong",
-                        fontSize = 13.sp,
-                        color = TextGray
+                        fontSize = 14.sp,
+                        color = colors.textSecondary
                     )
                 }
             }
 
-            // 2. Ô tìm kiếm công việc
+            // 2. Search input (44dp height, 12dp radius)
             item {
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { taskViewModel.setSearchQuery(it) },
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("Tìm công việc", color = TextGray) },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Default.Search,
-                            contentDescription = "Tìm kiếm",
-                            tint = TextGray
-                        )
-                    },
-                    trailingIcon = {
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { taskViewModel.setSearchQuery("") }) {
-                                Icon(
-                                    imageVector = Icons.Default.Close,
-                                    contentDescription = "Xóa tìm kiếm",
-                                    tint = TextGray
-                                )
-                            }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(44.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.subtleBg)
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = "Tìm kiếm",
+                        tint = colors.textSecondary,
+                        modifier = Modifier.size(19.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Box(modifier = Modifier.weight(1f)) {
+                        if (searchQuery.isEmpty()) {
+                            Text(
+                                text = "Tìm công việc",
+                                fontSize = 15.sp,
+                                color = colors.textSecondary
+                            )
                         }
-                    },
-                    shape = RoundedCornerShape(14.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = Color(0xFFF3F4F6),
-                        unfocusedContainerColor = Color(0xFFF3F4F6),
-                        focusedBorderColor = Color.Transparent,
-                        unfocusedBorderColor = Color.Transparent
-                    ),
-                    singleLine = true
-                )
+                        BasicTextField(
+                            value = searchQuery,
+                            onValueChange = { taskViewModel.setSearchQuery(it) },
+                            singleLine = true,
+                            textStyle = TextStyle(
+                                color = colors.textPrimary,
+                                fontSize = 15.sp
+                            ),
+                            cursorBrush = SolidColor(colors.accent),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    if (searchQuery.isNotEmpty()) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Xóa tìm kiếm",
+                            tint = colors.textSecondary,
+                            modifier = Modifier
+                                .size(18.dp)
+                                .clickable { taskViewModel.setSearchQuery("") }
+                        )
+                    }
+                }
             }
 
-            // 3. Filter Chips: Tất cả, Học tập, Cuộc sống
+            // 3. Filter chips: Tất cả, Học tập, Cuộc sống
             item {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(top = 2.dp, bottom = 4.dp)
+                ) {
                     listOf("Tất cả", "Học tập", "Cuộc sống").forEach { category ->
                         val isSelected = selectedCategory == category
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(if (isSelected) Color(0xFF1F2937) else Color(0xFFF3F4F6))
+                                .height(36.dp)
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(if (isSelected) colors.chipSelectedBg else colors.surface)
+                                .then(
+                                    if (!isSelected) {
+                                        Modifier.border(
+                                            BorderStroke(1.dp, colors.border),
+                                            RoundedCornerShape(18.dp)
+                                        )
+                                    } else {
+                                        Modifier
+                                    }
+                                )
                                 .clickable { taskViewModel.setSelectedCategory(category) }
-                                .padding(horizontal = 16.dp, vertical = 8.dp)
+                                .padding(horizontal = 16.dp),
+                            contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = category,
-                                fontSize = 13.sp,
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                color = if (isSelected) Color.White else Color(0xFF4B5563)
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (isSelected) colors.chipSelectedFg else colors.textPrimary
                             )
                         }
                     }
                 }
             }
 
-            // 4. Nhóm "CẦN LÀM"
+            // Empty state
+            if (pendingTasks.isEmpty() && completedTasks.isEmpty()) {
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = colors.surface),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                    ) {
+                        Text(
+                            text = "Không tìm thấy công việc nào.",
+                            fontSize = 14.sp,
+                            color = colors.textSecondary,
+                            modifier = Modifier.padding(20.dp)
+                        )
+                    }
+                }
+            }
+
+            // 4. Section "CẦN LÀM"
             if (pendingTasks.isNotEmpty()) {
                 item {
                     Text(
                         text = "CẦN LÀM",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = TextGray,
-                        modifier = Modifier.padding(top = 6.dp)
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.textSecondary,
+                        letterSpacing = 0.4.sp,
+                        modifier = Modifier.padding(top = 4.dp)
                     )
                 }
 
                 items(pendingTasks, key = { it.id }) { task ->
-                    TaskListItem(
+                    PendingTaskRow(
                         task = task,
-                        onToggleDone = { taskViewModel.toggleTaskDone(task.id) },
+                        onToggleDone = {
+                            val nowDone = taskViewModel.toggleTaskDone(task.id)
+                            if (nowDone) {
+                                onShowToast("Tuyệt, đã xong một việc!")
+                            }
+                        },
                         onClick = { onNavigateToTaskDetail(task.id) }
                     )
                 }
             }
 
-            // 5. Nhóm "ĐÃ XONG"
+            // 5. Section "ĐÃ XONG"
             if (completedTasks.isNotEmpty()) {
                 item {
                     Text(
                         text = "ĐÃ XONG",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = TextGray,
-                        modifier = Modifier.padding(top = 10.dp)
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.textSecondary,
+                        letterSpacing = 0.4.sp,
+                        modifier = Modifier.padding(top = 8.dp)
                     )
                 }
 
                 items(completedTasks, key = { it.id }) { task ->
-                    TaskListItem(
+                    CompletedTaskRow(
                         task = task,
                         onToggleDone = { taskViewModel.toggleTaskDone(task.id) },
                         onClick = { onNavigateToTaskDetail(task.id) }
@@ -214,18 +270,78 @@ fun TaskListScreen(
 }
 
 @Composable
-private fun TaskListItem(
+private fun PendingTaskRow(
     task: Task,
     onToggleDone: () -> Unit,
     onClick: () -> Unit
 ) {
+    val colors = UthTheme.colors
     Card(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
             .clickable { onClick() },
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = colors.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            CircularCheckbox(
+                checked = task.done,
+                onCheckedChange = onToggleDone
+            )
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = task.title,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(5.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CategoryPill(category = task.category)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = task.formattedDateTime,
+                        fontSize = 12.sp,
+                        color = colors.textSecondary
+                    )
+                }
+            }
+
+            if (task.isHighPriority && !task.done) {
+                Spacer(modifier = Modifier.width(8.dp))
+                PriorityPill(priority = "high", compact = true)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompletedTaskRow(
+    task: Task,
+    onToggleDone: () -> Unit,
+    onClick: () -> Unit
+) {
+    val colors = UthTheme.colors
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable { onClick() },
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = colors.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Row(
             modifier = Modifier
@@ -234,48 +350,20 @@ private fun TaskListItem(
             verticalAlignment = Alignment.CenterVertically
         ) {
             CircularCheckbox(
-                checked = task.done,
+                checked = true,
                 onCheckedChange = onToggleDone
             )
-
-            Spacer(modifier = Modifier.width(14.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = task.title,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (task.done) TextGray else TextDark,
-                    textDecoration = if (task.done) TextDecoration.LineThrough else TextDecoration.None
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CategoryPill(category = task.category)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "${task.date}, ${task.time}",
-                        fontSize = 12.sp,
-                        color = TextGray
-                    )
-                }
-            }
-
-            // Tag "Gấp" nếu có priority cao
-            if (task.isHighPriority && !task.done) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Color(0xFFFEE2E2))
-                        .padding(horizontal = 8.dp, vertical = 3.dp)
-                ) {
-                    Text(
-                        text = "Gấp",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFFDC2626)
-                    )
-                }
-            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Text(
+                text = task.title,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
+                color = colors.textMuted,
+                textDecoration = TextDecoration.LineThrough,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
         }
     }
 }

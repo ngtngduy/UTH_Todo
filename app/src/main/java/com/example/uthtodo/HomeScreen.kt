@@ -1,7 +1,7 @@
 package com.example.uthtodo
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,17 +21,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.NotificationsNone
-import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.School
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -39,66 +37,64 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.uthtodo.components.AppBackgroundLight
 import com.example.uthtodo.components.AppBottomBar
-import com.example.uthtodo.components.AppPrimaryBlue
 import com.example.uthtodo.components.CategoryPill
 import com.example.uthtodo.components.CircularCheckbox
-import com.example.uthtodo.components.TextDark
-import com.example.uthtodo.components.TextGray
+import com.example.uthtodo.model.DateHelper
 import com.example.uthtodo.model.Task
-import com.google.firebase.Firebase
-import com.google.firebase.auth.auth
+import com.example.uthtodo.ui.theme.UthTheme
+import kotlin.math.roundToInt
 
 @Composable
 fun HomeScreen(
     taskViewModel: TaskViewModel,
-    onNavigateToTaskList: () -> Unit,
+    userViewModel: UserViewModel,
+    notificationViewModel: NotificationViewModel,
+    onNavigateTab: (String) -> Unit,
+    onNavigateToTaskList: (String?) -> Unit,
     onNavigateToTaskDetail: (Int) -> Unit,
     onNavigateToAddTask: () -> Unit,
-    onNavigateToProfile: () -> Unit
+    onNavigateToProfile: () -> Unit,
+    onShowToast: (String) -> Unit
 ) {
+    val colors = UthTheme.colors
     val todayTasks by taskViewModel.todayTasks.collectAsStateWithLifecycle()
     val todayDoneCount by taskViewModel.todayDoneCount.collectAsStateWithLifecycle()
     val todayTotalCount by taskViewModel.todayTotalCount.collectAsStateWithLifecycle()
     val remainingStudy by taskViewModel.remainingStudyCount.collectAsStateWithLifecycle()
     val remainingLife by taskViewModel.remainingLifeCount.collectAsStateWithLifecycle()
+    val userState by userViewModel.uiState.collectAsStateWithLifecycle()
+    val unreadCount by notificationViewModel.unreadCount.collectAsStateWithLifecycle()
 
-    val currentUser = Firebase.auth.currentUser
-    val rawName = currentUser?.displayName ?: "Minh Anh"
-    val greetingName = if (currentUser?.isAnonymous == true) "bạn!" else "$rawName!"
+    val dateHeader = remember { DateHelper.todayVietnameseHeader() }
 
-    val initials = remember(rawName) {
-        val parts = rawName.trim().split(" ")
-        if (parts.size >= 2) {
-            "${parts.first().first().uppercaseChar()}${parts.last().first().uppercaseChar()}"
-        } else if (rawName.isNotEmpty()) {
-            rawName.take(1).uppercase()
-        } else {
-            "K"
-        }
+    val progressFraction = if (todayTotalCount > 0) {
+        todayDoneCount.toFloat() / todayTotalCount.toFloat()
+    } else 0f
+    val progressPercent = (progressFraction * 100f).roundToInt()
+
+    val encouragementText = when {
+        todayTotalCount > 0 && todayDoneCount == todayTotalCount -> "Xong hết rồi, nghỉ ngơi thôi!"
+        progressPercent >= 50 -> "Đã hơn nửa chặng, cố lên!"
+        else -> "Bắt đầu từ việc nhỏ nhất nhé."
     }
 
-    val progressPercent = if (todayTotalCount > 0) {
-        (todayDoneCount.toFloat() / todayTotalCount * 100).toInt()
-    } else 0
-
     Scaffold(
-        containerColor = AppBackgroundLight,
+        containerColor = colors.background,
         bottomBar = {
             AppBottomBar(
                 currentRoute = "home",
-                onNavigate = { route ->
-                    when (route) {
-                        "taskList" -> onNavigateToTaskList()
-                        "profileScreen" -> onNavigateToProfile()
-                    }
-                },
+                unreadNotificationsCount = unreadCount,
+                onNavigate = onNavigateTab,
                 onAddClick = onNavigateToAddTask
             )
         }
@@ -109,32 +105,33 @@ fun HomeScreen(
                 .padding(innerPadding)
                 .statusBarsPadding()
                 .padding(horizontal = 20.dp),
-            contentPadding = PaddingValues(vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+            contentPadding = PaddingValues(top = 16.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-            // 1. Header: Avatar (bấm sang Profile) + Ngày tháng + Lời chào + Chuông thông báo
+            // 1. Header: 48dp Avatar + Date & Greeting + 44dp Bell with unread dot
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        // Avatar tròn chữ cái đầu (K hoặc MA)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
                         Box(
                             modifier = Modifier
-                                .size(44.dp)
+                                .size(48.dp)
                                 .clip(CircleShape)
-                                .background(Color(0xFFEFF6FF))
-                                .border(1.5.dp, Color(0xFFDBEAFE), CircleShape)
+                                .background(colors.avatarBg)
                                 .clickable { onNavigateToProfile() },
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = initials,
-                                fontSize = 16.sp,
+                                text = userState.initials,
+                                fontSize = 17.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = AppPrimaryBlue
+                                color = colors.avatarFg
                             )
                         }
 
@@ -142,53 +139,60 @@ fun HomeScreen(
 
                         Column {
                             Text(
-                                text = "Thứ Ba, 20 tháng 10",
-                                fontSize = 12.sp,
-                                color = TextGray
+                                text = dateHeader,
+                                fontSize = 14.sp,
+                                color = colors.textSecondary
                             )
-                            Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = "Chào $greetingName",
-                                fontSize = 20.sp,
+                                text = userState.greetingText,
+                                fontSize = 24.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = TextDark
+                                color = colors.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
 
-                    // Chuông thông báo góc phải
+                    Spacer(modifier = Modifier.width(12.dp))
+
+                    // Bell button
                     Box(
                         modifier = Modifier
-                            .size(42.dp)
+                            .size(44.dp)
                             .clip(CircleShape)
-                            .background(Color.White)
-                            .border(1.dp, Color(0xFFE5E7EB), CircleShape),
+                            .background(colors.surface)
+                            .clickable { onNavigateTab("notifications") },
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.NotificationsNone,
-                            contentDescription = "Thông báo",
-                            tint = TextDark,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        // Chấm đỏ thông báo
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xFFEF4444))
-                                .align(Alignment.TopEnd)
-                        )
+                        Box {
+                            Icon(
+                                imageVector = Icons.Outlined.Notifications,
+                                contentDescription = "Thông báo",
+                                tint = colors.textPrimary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            if (unreadCount > 0) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(colors.unreadDot)
+                                        .align(Alignment.TopEnd)
+                                )
+                            }
+                        }
                     }
                 }
             }
 
-            // 2. Banner "Tiến độ hôm nay"
+            // 2. Today's Progress Card
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = AppPrimaryBlue)
+                    shape = RoundedCornerShape(22.dp),
+                    colors = CardDefaults.cardColors(containerColor = colors.accent),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                 ) {
                     Row(
                         modifier = Modifier
@@ -200,37 +204,53 @@ fun HomeScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "Tiến độ hôm nay",
-                                color = Color.White.copy(alpha = 0.85f),
-                                fontSize = 13.sp
+                                color = Color.White.copy(alpha = 0.88f),
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
                                 text = "$todayDoneCount/$todayTotalCount việc",
                                 color = Color.White,
-                                fontSize = 24.sp,
+                                fontSize = 26.sp,
                                 fontWeight = FontWeight.Bold
                             )
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
-                                text = if (progressPercent >= 50) "Đã hơn nửa chặng, cố lên!" else "Bắt đầu hoàn thành mục tiêu nào!",
-                                color = Color.White.copy(alpha = 0.9f),
-                                fontSize = 12.sp
+                                text = encouragementText,
+                                color = Color.White.copy(alpha = 0.92f),
+                                fontSize = 14.sp
                             )
                         }
 
-                        // Vòng tròn tiến độ
-                        Box(contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(
-                                progress = { if (todayTotalCount > 0) todayDoneCount.toFloat() / todayTotalCount else 0f },
-                                modifier = Modifier.size(64.dp),
-                                color = Color.White,
-                                trackColor = Color.White.copy(alpha = 0.25f),
-                                strokeWidth = 6.dp
-                            )
+                        Spacer(modifier = Modifier.width(14.dp))
+
+                        // 72dp Progress Ring
+                        Box(
+                            modifier = Modifier.size(72.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Canvas(modifier = Modifier.size(72.dp)) {
+                                val stroke = 7.dp.toPx()
+                                drawArc(
+                                    color = Color.White.copy(alpha = 0.28f),
+                                    startAngle = 0f,
+                                    sweepAngle = 360f,
+                                    useCenter = false,
+                                    style = Stroke(width = stroke)
+                                )
+                                drawArc(
+                                    color = Color.White,
+                                    startAngle = -90f,
+                                    sweepAngle = 360f * progressFraction,
+                                    useCenter = false,
+                                    style = Stroke(width = stroke, cap = StrokeCap.Round)
+                                )
+                            }
                             Text(
                                 text = "$progressPercent%",
                                 color = Color.White,
-                                fontSize = 13.sp,
+                                fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -238,40 +258,30 @@ fun HomeScreen(
                 }
             }
 
-            // 3. Phân loại danh mục (Học tập & Cuộc sống)
+            // 3. Category Grid (2 columns, gap 12dp)
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    // Card Học tập
-                    CategoryCard(
+                    CategorySummaryCard(
                         title = "Học tập",
                         remainingText = "$remainingStudy việc còn lại",
-                        icon = Icons.Default.School,
-                        containerColor = Color(0xFFEFF6FF),
-                        iconBgColor = Color(0xFFDBEAFE),
-                        iconColor = AppPrimaryBlue,
+                        icon = Icons.Outlined.School,
+                        iconBg = colors.studyBg,
+                        iconFg = colors.studyFg,
                         modifier = Modifier.weight(1f),
-                        onClick = {
-                            taskViewModel.setSelectedCategory("Học tập")
-                            onNavigateToTaskList()
-                        }
+                        onClick = { onNavigateToTaskList("Học tập") }
                     )
 
-                    // Card Cuộc sống
-                    CategoryCard(
+                    CategorySummaryCard(
                         title = "Cuộc sống",
                         remainingText = "$remainingLife việc còn lại",
-                        icon = Icons.Default.Home,
-                        containerColor = Color(0xFFFFF7ED),
-                        iconBgColor = Color(0xFFFFEDD5),
-                        iconColor = Color(0xFFEA580C),
+                        icon = Icons.Outlined.Home,
+                        iconBg = colors.lifeBg,
+                        iconFg = colors.lifeFg,
                         modifier = Modifier.weight(1f),
-                        onClick = {
-                            taskViewModel.setSelectedCategory("Cuộc sống")
-                            onNavigateToTaskList()
-                        }
+                        onClick = { onNavigateToTaskList("Cuộc sống") }
                     )
                 }
             }
@@ -285,99 +295,129 @@ fun HomeScreen(
                 ) {
                     Text(
                         text = "Việc hôm nay",
-                        fontSize = 17.sp,
+                        fontSize = 19.sp,
                         fontWeight = FontWeight.Bold,
-                        color = TextDark
+                        color = colors.textPrimary
                     )
-                    TextButton(onClick = onNavigateToTaskList) {
-                        Text(
-                            text = "Xem tất cả",
-                            color = AppPrimaryBlue,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
+                    Text(
+                        text = "Xem tất cả",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.accentText,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { onNavigateToTaskList("Tất cả") }
+                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                    )
                 }
             }
 
-            // Danh sách các việc hôm nay
-            items(todayTasks, key = { it.id }) { task ->
-                HomeTaskItem(
-                    task = task,
-                    onToggleDone = { taskViewModel.toggleTaskDone(task.id) },
-                    onClick = { onNavigateToTaskDetail(task.id) }
-                )
+            // 5. Today's tasks or empty state
+            if (todayTasks.isEmpty()) {
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = colors.surface),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                    ) {
+                        Text(
+                            text = "Hôm nay chưa có việc nào. Bấm + để thêm nhé.",
+                            fontSize = 14.sp,
+                            color = colors.textSecondary,
+                            modifier = Modifier.padding(20.dp)
+                        )
+                    }
+                }
+            } else {
+                items(todayTasks, key = { it.id }) { task ->
+                    HomeTaskRow(
+                        task = task,
+                        onToggleDone = {
+                            val nowDone = taskViewModel.toggleTaskDone(task.id)
+                            if (nowDone) {
+                                onShowToast("Tuyệt, đã xong một việc!")
+                            }
+                        },
+                        onClick = { onNavigateToTaskDetail(task.id) }
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun CategoryCard(
+private fun CategorySummaryCard(
     title: String,
     remainingText: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    containerColor: Color,
-    iconBgColor: Color,
-    iconColor: Color,
+    icon: ImageVector,
+    iconBg: Color,
+    iconFg: Color,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+    val colors = UthTheme.colors
     Card(
-        modifier = modifier.clickable { onClick() },
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = containerColor)
+        modifier = modifier
+            .clip(RoundedCornerShape(18.dp))
+            .clickable { onClick() },
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = colors.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Box(
                 modifier = Modifier
                     .size(36.dp)
-                    .clip(CircleShape)
-                    .background(iconBgColor),
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(iconBg),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = title,
-                    tint = iconColor,
+                    tint = iconFg,
                     modifier = Modifier.size(20.dp)
                 )
             }
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(12.dp))
             Text(
                 text = title,
                 fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                color = TextDark
+                fontWeight = FontWeight.SemiBold,
+                color = colors.textPrimary
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = remainingText,
-                fontSize = 12.sp,
-                color = TextGray
+                fontSize = 13.sp,
+                color = colors.textSecondary
             )
         }
     }
 }
 
 @Composable
-private fun HomeTaskItem(
+private fun HomeTaskRow(
     task: Task,
     onToggleDone: () -> Unit,
     onClick: () -> Unit
 ) {
+    val colors = UthTheme.colors
     Card(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
             .clickable { onClick() },
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = colors.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 14.dp),
+                .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             CircularCheckbox(
@@ -385,32 +425,34 @@ private fun HomeTaskItem(
                 onCheckedChange = onToggleDone
             )
 
-            Spacer(modifier = Modifier.width(14.dp))
+            Spacer(modifier = Modifier.width(12.dp))
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = task.title,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (task.done) TextGray else TextDark,
-                    textDecoration = if (task.done) TextDecoration.LineThrough else TextDecoration.None
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = if (task.done) colors.textMuted else colors.textPrimary,
+                    textDecoration = if (task.done) TextDecoration.LineThrough else TextDecoration.None,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(5.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     CategoryPill(category = task.category)
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = task.time,
                         fontSize = 12.sp,
-                        color = TextGray
+                        color = colors.textSecondary
                     )
                 }
             }
 
             Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                 contentDescription = "Chi tiết",
-                tint = Color(0xFFD1D5DB),
+                tint = colors.chevron,
                 modifier = Modifier.size(20.dp)
             )
         }

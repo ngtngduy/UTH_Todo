@@ -18,12 +18,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccessTime
-import androidx.compose.material.icons.filled.NotificationsNone
+import androidx.compose.material.icons.outlined.AccessTime
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -32,12 +33,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,71 +47,110 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.uthtodo.components.AppBackgroundLight
-import com.example.uthtodo.components.AppPrimaryBlue
-import com.example.uthtodo.components.TextDark
-import com.example.uthtodo.components.TextGray
+import com.example.uthtodo.components.IosSwitch
+import com.example.uthtodo.model.DateHelper
+import com.example.uthtodo.ui.theme.UthTheme
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddTaskScreen(
     taskViewModel: TaskViewModel,
-    onBackClick: () -> Unit
+    taskId: Int? = null,
+    onBackClick: () -> Unit,
+    onTaskCreated: (Int) -> Unit,
+    onShowToast: (String) -> Unit
 ) {
-    var title by remember { mutableStateOf("") }
-    var note by remember { mutableStateOf("") }
-    var selectedCategory by remember { mutableStateOf("study") } // "study" (Học tập) hoặc "life" (Cuộc sống)
-    var selectedDate by remember { mutableStateOf("Hôm nay") } // "Hôm nay", "Ngày mai", "Tuần này"
-    var time by remember { mutableStateOf("19:00") }
-    var enableReminder by remember { mutableStateOf(true) }
-    var reminderText by remember { mutableStateOf("Trước 15 phút") }
-    var selectedPriority by remember { mutableStateOf("medium") } // "low" (Thấp), "medium" (Vừa), "high" (Cao)
+    val colors = UthTheme.colors
+    val existingTask = remember(taskId) { taskId?.let { taskViewModel.getTask(it) } }
+    val isEditMode = existingTask != null
+
+    val todayIso = remember { DateHelper.todayIso() }
+    val tomorrowIso = remember { DateHelper.tomorrowIso() }
+    val thisWeekIso = remember { DateHelper.thisWeekIso() }
+
+    var title by remember { mutableStateOf(existingTask?.title ?: "") }
+    var note by remember { mutableStateOf(existingTask?.note ?: "") }
+    var selectedCategory by remember { mutableStateOf(existingTask?.category ?: "study") }
+    var selectedDate by remember {
+        mutableStateOf(
+            when (existingTask?.date) {
+                null, "Hôm nay", todayIso -> todayIso
+                "Ngày mai", tomorrowIso -> tomorrowIso
+                "Tuần này", thisWeekIso -> thisWeekIso
+                else -> existingTask.date
+            }
+        )
+    }
+    var time by remember { mutableStateOf(existingTask?.time ?: "19:00") }
+    var enableReminder by remember { mutableStateOf(existingTask?.remind ?: true) }
+    var selectedPriority by remember { mutableStateOf(existingTask?.priority ?: "medium") }
+    var showTimePicker by remember { mutableStateOf(false) }
 
     val isFormValid = title.isNotBlank()
 
     fun saveTask() {
-        if (isFormValid) {
-            taskViewModel.addNewTask(
+        if (!isFormValid) return
+        if (existingTask != null) {
+            taskViewModel.updateTask(
+                taskId = existingTask.id,
                 title = title,
+                note = note,
                 category = selectedCategory,
-                time = time,
                 date = selectedDate,
+                time = time,
                 priority = selectedPriority,
-                reminder = reminderText,
-                note = note
+                remind = enableReminder
             )
+            onShowToast("Đã lưu thay đổi")
             onBackClick()
+        } else {
+            val newId = taskViewModel.addNewTask(
+                title = title,
+                note = note,
+                category = selectedCategory,
+                date = selectedDate,
+                time = time,
+                priority = selectedPriority,
+                remind = enableReminder
+            )
+            if (newId != null) {
+                onShowToast("Đã thêm công việc")
+                onTaskCreated(newId)
+            }
         }
     }
 
     Scaffold(
-        containerColor = AppBackgroundLight,
+        containerColor = colors.background,
         topBar = {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .statusBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 TextButton(onClick = onBackClick) {
                     Text(
                         text = "Hủy",
-                        color = AppPrimaryBlue,
-                        fontSize = 15.sp,
+                        color = colors.accentText,
+                        fontSize = 16.sp,
                         fontWeight = FontWeight.Medium
                     )
                 }
 
                 Text(
-                    text = "Việc mới",
+                    text = if (isEditMode) "Sửa công việc" else "Việc mới",
                     fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = TextDark
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.textPrimary
                 )
 
                 TextButton(
@@ -121,8 +159,8 @@ fun AddTaskScreen(
                 ) {
                     Text(
                         text = "Lưu",
-                        color = if (isFormValid) AppPrimaryBlue else Color(0xFF9CA3AF),
-                        fontSize = 15.sp,
+                        color = if (isFormValid) colors.accentText else colors.textMuted,
+                        fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold
                     )
                 }
@@ -132,27 +170,28 @@ fun AddTaskScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Color.White)
+                    .background(colors.background)
                     .navigationBarsPadding()
-                    .padding(horizontal = 20.dp, vertical = 12.dp)
+                    .padding(horizontal = 20.dp, vertical = 14.dp)
             ) {
                 Button(
                     onClick = { saveTask() },
                     enabled = isFormValid,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(52.dp),
-                    shape = RoundedCornerShape(14.dp),
+                        .height(56.dp),
+                    shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = AppPrimaryBlue,
-                        disabledContainerColor = Color(0xFFE5E7EB),
-                        disabledContentColor = Color(0xFF9CA3AF)
+                        containerColor = colors.accent,
+                        contentColor = Color.White,
+                        disabledContainerColor = colors.subtleBg,
+                        disabledContentColor = colors.textMuted
                     )
                 ) {
                     Text(
-                        text = "Lưu công việc",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold
+                        text = if (isEditMode) "Lưu thay đổi" else "Lưu công việc",
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
             }
@@ -163,80 +202,91 @@ fun AddTaskScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
-            // 1. Ô nhập: Tên công việc & Ghi chú
+            // 1. Card: Tên công việc & Ghi chú
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                colors = CardDefaults.cardColors(containerColor = colors.surface),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
             ) {
-                Column(modifier = Modifier.padding(14.dp)) {
+                Column(modifier = Modifier.padding(16.dp)) {
                     Text(
                         text = "Tên công việc",
                         fontSize = 12.sp,
-                        color = TextGray
+                        color = colors.textSecondary
                     )
-                    TextField(
-                        value = title,
-                        onValueChange = { title = it },
-                        placeholder = {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        if (title.isEmpty()) {
                             Text(
-                                "Ví dụ: Ôn chương 4 – Giải thuật",
-                                color = Color(0xFF9CA3AF),
-                                fontSize = 15.sp
+                                text = "Ví dụ: Ôn chương 4 – Giải thuật",
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = colors.textMuted
                             )
-                        },
-                        colors = TextFieldDefaults.colors(
-                            focusedContainerColor = Color.Transparent,
-                            unfocusedContainerColor = Color.Transparent,
-                            focusedIndicatorColor = Color.Transparent,
-                            unfocusedIndicatorColor = Color.Transparent
-                        ),
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
-                    )
+                        }
+                        BasicTextField(
+                            value = title,
+                            onValueChange = { title = it },
+                            singleLine = true,
+                            textStyle = TextStyle(
+                                color = colors.textPrimary,
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Medium
+                            ),
+                            cursorBrush = SolidColor(colors.accent),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
 
                     HorizontalDivider(
-                        color = Color(0xFFF3F4F6),
-                        modifier = Modifier.padding(vertical = 4.dp)
+                        color = colors.divider,
+                        modifier = Modifier.padding(vertical = 14.dp)
                     )
 
                     Text(
                         text = "Ghi chú",
                         fontSize = 12.sp,
-                        color = TextGray
+                        color = colors.textSecondary
                     )
-                    TextField(
-                        value = note,
-                        onValueChange = { note = it },
-                        placeholder = {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                    ) {
+                        if (note.isEmpty()) {
                             Text(
-                                "Thêm ghi chú (không bắt buộc)",
-                                color = Color(0xFF9CA3AF),
-                                fontSize = 14.sp
+                                text = "Thêm ghi chú (không bắt buộc)",
+                                fontSize = 15.sp,
+                                color = colors.textMuted
                             )
-                        },
-                        colors = TextFieldDefaults.colors(
-                            focusedContainerColor = Color.Transparent,
-                            unfocusedContainerColor = Color.Transparent,
-                            focusedIndicatorColor = Color.Transparent,
-                            unfocusedIndicatorColor = Color.Transparent
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                        }
+                        BasicTextField(
+                            value = note,
+                            onValueChange = { note = it },
+                            textStyle = TextStyle(
+                                color = colors.textPrimary,
+                                fontSize = 15.sp,
+                                lineHeight = 22.sp
+                            ),
+                            cursorBrush = SolidColor(colors.accent),
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
                 }
             }
 
-            // 2. Chọn "Nhóm" (Học tập / Cuộc sống)
+            // 2. Nhóm (Học tập / Cuộc sống)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     text = "Nhóm",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
-                    color = TextDark
+                    color = colors.textSecondary
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -247,21 +297,23 @@ fun AddTaskScreen(
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (isStudy) Color.White else Color(0xFFF9FAFB))
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (isStudy) colors.studyBg else colors.surface)
                             .border(
-                                width = if (isStudy) 2.dp else 1.dp,
-                                color = if (isStudy) AppPrimaryBlue else Color(0xFFE5E7EB),
-                                shape = RoundedCornerShape(12.dp)
+                                BorderStroke(
+                                    width = if (isStudy) 2.dp else 1.dp,
+                                    color = if (isStudy) colors.studyFg else colors.border
+                                ),
+                                RoundedCornerShape(14.dp)
                             )
                             .clickable { selectedCategory = "study" },
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = "Học tập",
-                            fontSize = 14.sp,
-                            fontWeight = if (isStudy) FontWeight.Bold else FontWeight.Medium,
-                            color = if (isStudy) AppPrimaryBlue else Color(0xFF4B5563)
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (isStudy) colors.studyFg else colors.textPrimary
                         )
                     }
 
@@ -270,209 +322,272 @@ fun AddTaskScreen(
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (isLife) Color.White else Color(0xFFF9FAFB))
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (isLife) colors.lifeBg else colors.surface)
                             .border(
-                                width = if (isLife) 2.dp else 1.dp,
-                                color = if (isLife) AppPrimaryBlue else Color(0xFFE5E7EB),
-                                shape = RoundedCornerShape(12.dp)
+                                BorderStroke(
+                                    width = if (isLife) 2.dp else 1.dp,
+                                    color = if (isLife) colors.lifeFg else colors.border
+                                ),
+                                RoundedCornerShape(14.dp)
                             )
                             .clickable { selectedCategory = "life" },
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = "Cuộc sống",
-                            fontSize = 14.sp,
-                            fontWeight = if (isLife) FontWeight.Bold else FontWeight.Medium,
-                            color = if (isLife) AppPrimaryBlue else Color(0xFF4B5563)
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (isLife) colors.lifeFg else colors.textPrimary
                         )
                     }
                 }
             }
 
-            // 3. Chọn "Ngày" (Hôm nay / Ngày mai / Tuần này)
+            // 3. Ngày (Hôm nay / Ngày mai / Tuần này)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     text = "Ngày",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
-                    color = TextDark
+                    color = colors.textSecondary
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    listOf("Hôm nay", "Ngày mai", "Tuần này").forEach { dateOption ->
-                        val isSelected = selectedDate == dateOption
+                    val dateOptions = listOf(
+                        "Hôm nay" to todayIso,
+                        "Ngày mai" to tomorrowIso,
+                        "Tuần này" to thisWeekIso
+                    )
+                    dateOptions.forEach { (label, isoValue) ->
+                        val isSelected = selectedDate == isoValue
                         Box(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(44.dp)
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(if (isSelected) Color.White else Color(0xFFF3F4F6))
+                                .background(if (isSelected) colors.accentSoftBg else colors.surface)
                                 .border(
-                                    width = if (isSelected) 1.5.dp else 0.dp,
-                                    color = if (isSelected) AppPrimaryBlue else Color.Transparent,
-                                    shape = RoundedCornerShape(12.dp)
+                                    BorderStroke(
+                                        width = if (isSelected) 2.dp else 1.dp,
+                                        color = if (isSelected) colors.accent else colors.border
+                                    ),
+                                    RoundedCornerShape(12.dp)
                                 )
-                                .clickable { selectedDate = dateOption },
+                                .clickable { selectedDate = isoValue },
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = dateOption,
-                                fontSize = 13.sp,
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                color = if (isSelected) AppPrimaryBlue else Color(0xFF4B5563)
+                                text = label,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (isSelected) colors.accentText else colors.textPrimary
                             )
                         }
                     }
                 }
             }
 
-            // 4. Khối Giờ & Nhắc tôi
+            // 4. Card: Giờ & Nhắc tôi
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                colors = CardDefaults.cardColors(containerColor = colors.surface),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
             ) {
-                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
-                    // Dòng Giờ
+                Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    // Giờ row
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 10.dp),
+                            .padding(vertical = 14.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
-                                imageVector = Icons.Default.AccessTime,
+                                imageVector = Icons.Outlined.AccessTime,
                                 contentDescription = "Giờ",
-                                tint = TextGray,
+                                tint = colors.textSecondary,
                                 modifier = Modifier.size(20.dp)
                             )
                             Spacer(modifier = Modifier.width(10.dp))
-                            Text(text = "Giờ", fontSize = 14.sp, color = TextDark)
+                            Text(
+                                text = "Giờ",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = colors.textPrimary
+                            )
                         }
 
-                        // Hộp hiển thị giờ
-                        Box(
+                        Row(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(Color(0xFFF3F4F6))
-                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                                .background(colors.subtleBg)
+                                .clickable { showTimePicker = true }
+                                .padding(horizontal = 12.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = time,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = TextDark
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Icon(
-                                    imageVector = Icons.Default.AccessTime,
-                                    contentDescription = null,
-                                    tint = TextGray,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
+                            Text(
+                                text = time,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = colors.textPrimary
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Icon(
+                                imageVector = Icons.Outlined.AccessTime,
+                                contentDescription = "Chọn giờ",
+                                tint = colors.textSecondary,
+                                modifier = Modifier.size(16.dp)
+                            )
                         }
                     }
 
-                    HorizontalDivider(color = Color(0xFFF3F4F6))
+                    HorizontalDivider(color = colors.divider)
 
-                    // Dòng Nhắc tôi
+                    // Nhắc tôi row
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 10.dp),
+                            .padding(vertical = 14.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
-                                imageVector = Icons.Default.NotificationsNone,
+                                imageVector = Icons.Outlined.Notifications,
                                 contentDescription = "Nhắc nhở",
-                                tint = TextGray,
+                                tint = colors.textSecondary,
                                 modifier = Modifier.size(20.dp)
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Column {
-                                Text(text = "Nhắc tôi", fontSize = 14.sp, color = TextDark)
                                 Text(
-                                    text = reminderText,
+                                    text = "Nhắc tôi",
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = colors.textPrimary
+                                )
+                                Text(
+                                    text = if (enableReminder) "Trước 15 phút" else "Tắt",
                                     fontSize = 12.sp,
-                                    color = TextGray
+                                    color = colors.textSecondary
                                 )
                             }
                         }
 
-                        Switch(
+                        IosSwitch(
                             checked = enableReminder,
-                            onCheckedChange = { enableReminder = it },
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color.White,
-                                checkedTrackColor = Color(0xFF10B981) // Màu xanh lá như ảnh mẫu
-                            )
+                            onCheckedChange = { enableReminder = it }
                         )
                     }
                 }
             }
 
-            // 5. Chọn "Mức ưu tiên" (Thấp / Vừa / Cao)
+            // 5. Mức ưu tiên segmented bar
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     text = "Mức ưu tiên",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
-                    color = TextDark
+                    color = colors.textSecondary
                 )
 
-                // Thanh Segmented Control
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(46.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0xFFF3F4F6))
+                        .background(colors.subtleBg)
                         .padding(4.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    val priorityOptions = listOf(
-                        Triple("low", "Thấp", "Thấp"),
-                        Triple("medium", "Vừa", "Vừa"),
-                        Triple("high", "Cao", "Cao")
+                    val options = listOf(
+                        "low" to "Thấp",
+                        "medium" to "Vừa",
+                        "high" to "Cao"
                     )
-
-                    priorityOptions.forEach { (key, label) ->
+                    options.forEach { (key, label) ->
                         val isSelected = selectedPriority == key
                         Box(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxSize()
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (isSelected) Color.White else Color.Transparent)
                                 .then(
-                                    if (isSelected) Modifier.shadow(2.dp, RoundedCornerShape(8.dp))
+                                    if (isSelected) Modifier.shadow(2.dp, RoundedCornerShape(9.dp))
                                     else Modifier
                                 )
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(if (isSelected) colors.surface else Color.Transparent)
                                 .clickable { selectedPriority = key },
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = label,
-                                fontSize = 13.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isSelected) TextDark else Color(0xFF6B7280)
+                                fontSize = 14.sp,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                color = if (isSelected) colors.textPrimary else colors.textSecondary
                             )
                         }
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(12.dp))
         }
+    }
+
+    if (showTimePicker) {
+        val parts = time.split(":")
+        val initHour = parts.getOrNull(0)?.toIntOrNull()?.coerceIn(0, 23) ?: 19
+        val initMin = parts.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 59) ?: 0
+        val pickerState = rememberTimePickerState(
+            initialHour = initHour,
+            initialMinute = initMin,
+            is24Hour = true
+        )
+
+        AlertDialog(
+            onDismissRequest = { showTimePicker = false },
+            containerColor = colors.surface,
+            title = {
+                Text(
+                    text = "Chọn giờ",
+                    fontWeight = FontWeight.Bold,
+                    color = colors.textPrimary
+                )
+            },
+            text = {
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    TimePicker(state = pickerState)
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        time = String.format(
+                            Locale.US,
+                            "%02d:%02d",
+                            pickerState.hour,
+                            pickerState.minute
+                        )
+                        showTimePicker = false
+                    }
+                ) {
+                    Text("Chọn", color = colors.accentText, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showTimePicker = false }) {
+                    Text("Hủy", color = colors.textSecondary)
+                }
+            }
+        )
     }
 }

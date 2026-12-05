@@ -1,31 +1,38 @@
 package com.example.uthtodo
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CalendarToday
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.NotificationsNone
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -48,54 +55,78 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.uthtodo.components.AppBackgroundLight
-import com.example.uthtodo.components.AppPrimaryBlue
-import com.example.uthtodo.components.CircularCheckbox
-import com.example.uthtodo.components.TextDark
-import com.example.uthtodo.components.TextGray
+import com.example.uthtodo.components.CategoryPill
+import com.example.uthtodo.components.PriorityPill
+import com.example.uthtodo.components.RoundedSquareCheckbox
 import com.example.uthtodo.model.SubTask
+import com.example.uthtodo.ui.theme.UthTheme
 
 @Composable
 fun TaskDetailScreen(
     taskId: Int,
+    backLabel: String,
     taskViewModel: TaskViewModel,
-    onBackClick: () -> Unit
+    onEditClick: (Int) -> Unit,
+    onBackClick: () -> Unit,
+    onShowToast: (String) -> Unit
 ) {
+    val colors = UthTheme.colors
     val tasks by taskViewModel.tasks.collectAsStateWithLifecycle()
     val task = tasks.find { it.id == taskId }
 
-    var showAddSubTaskDialog by remember { mutableStateOf(false) }
-    var newSubTaskTitle by remember { mutableStateOf("") }
+    var inlineNewSubtask by remember { mutableStateOf("") }
+    var editingSubTask by remember { mutableStateOf<SubTask?>(null) }
+    var editingSubTaskTitle by remember { mutableStateOf("") }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
 
     if (task == null) {
-        // Nếu task đã bị xóa hoặc không tìm thấy
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(AppBackgroundLight),
+                .background(colors.background),
             contentAlignment = Alignment.Center
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Không tìm thấy công việc", color = TextGray)
-                Spacer(modifier = Modifier.height(8.dp))
-                Button(onClick = onBackClick) {
-                    Text("Quay lại")
+                Text("Không tìm thấy công việc.", color = colors.textSecondary, fontSize = 15.sp)
+                Spacer(modifier = Modifier.height(12.dp))
+                Button(
+                    onClick = onBackClick,
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.accent)
+                ) {
+                    Text("Quay lại", color = Color.White)
                 }
             }
         }
         return
     }
 
-    val doneSubtasksCount = task.subtasks.count { it.done }
-    val totalSubtasksCount = task.subtasks.size
+    val doneSubtasks = task.subtasks.count { it.done }
+    val totalSubtasks = task.subtasks.size
+    val subProgress by animateFloatAsState(
+        targetValue = if (totalSubtasks > 0) doneSubtasks.toFloat() / totalSubtasks else 0f,
+        animationSpec = tween(220),
+        label = "subtaskProgress"
+    )
+
+    fun submitInlineSubtask() {
+        if (inlineNewSubtask.isNotBlank()) {
+            taskViewModel.addSubTask(task.id, inlineNewSubtask)
+            inlineNewSubtask = ""
+        }
+    }
 
     Scaffold(
-        containerColor = AppBackgroundLight,
+        containerColor = colors.background,
         topBar = {
             Row(
                 modifier = Modifier
@@ -110,74 +141,151 @@ fun TaskDetailScreen(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
                         .clickable { onBackClick() }
-                        .padding(horizontal = 6.dp, vertical = 4.dp)
+                        .padding(horizontal = 4.dp, vertical = 6.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
                         contentDescription = "Quay lại",
-                        tint = TextDark,
-                        modifier = Modifier.size(20.dp)
+                        tint = colors.accentText,
+                        modifier = Modifier.size(24.dp)
                     )
-                    Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = "Trang chủ",
-                        fontSize = 14.sp,
+                        text = backLabel,
+                        fontSize = 16.sp,
                         fontWeight = FontWeight.Medium,
-                        color = TextDark
+                        color = colors.accentText
                     )
                 }
 
-                TextButton(onClick = { /* Demo nút Sửa */ }) {
+                TextButton(onClick = { onEditClick(task.id) }) {
                     Text(
                         text = "Sửa",
-                        fontSize = 14.sp,
+                        fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = AppPrimaryBlue
+                        color = colors.accentText
                     )
                 }
             }
         },
         bottomBar = {
-            // 2 Nút hành động ở cuối
-            Column(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Color.White)
+                    .background(colors.background)
                     .navigationBarsPadding()
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                    .padding(horizontal = 20.dp, vertical = 12.dp)
             ) {
-                Button(
-                    onClick = { taskViewModel.toggleTaskDone(task.id) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (task.done) Color(0xFF10B981) else AppPrimaryBlue
-                    )
-                ) {
-                    Text(
-                        text = if (task.done) "Đánh dấu chưa xong" else "Đánh dấu hoàn thành",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
-                }
+                if (showDeleteConfirm) {
+                    // Inline delete confirmation card
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = colors.surface),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = "Xóa việc này? Không thể hoàn tác.",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.textPrimary,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(modifier = Modifier.height(14.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = { showDeleteConfirm = false },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp),
+                                    shape = RoundedCornerShape(14.dp),
+                                    border = BorderStroke(1.dp, colors.border),
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        containerColor = colors.surface,
+                                        contentColor = colors.textPrimary
+                                    )
+                                ) {
+                                    Text(
+                                        text = "Hủy",
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
 
-                TextButton(
-                    onClick = {
-                        taskViewModel.deleteTask(task.id)
-                        onBackClick()
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = "Xóa công việc",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFFEF4444)
-                    )
+                                Button(
+                                    onClick = {
+                                        taskViewModel.deleteTask(task.id)
+                                        onShowToast("Đã xóa công việc")
+                                        onBackClick()
+                                    },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp),
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = colors.destructive,
+                                        contentColor = Color.White
+                                    )
+                                ) {
+                                    Text(
+                                        text = "Xóa",
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Button(
+                            onClick = {
+                                val nowDone = taskViewModel.toggleTaskDone(task.id)
+                                if (nowDone) {
+                                    onShowToast("Tuyệt, đã xong một việc!")
+                                }
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(56.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = colors.accent,
+                                contentColor = Color.White
+                            )
+                        ) {
+                            Text(
+                                text = if (task.done) "Đánh dấu chưa xong" else "Đánh dấu hoàn thành",
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+
+                        TextButton(
+                            onClick = { showDeleteConfirm = true },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(44.dp)
+                        ) {
+                            Text(
+                                text = "Xóa công việc",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.destructive
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -188,126 +296,135 @@ fun TaskDetailScreen(
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
-            // 1. Tags: Danh mục & Độ ưu tiên
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                // Tag danh mục
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(if (task.category == "study") Color(0xFFEFF6FF) else Color(0xFFFFF7ED))
-                        .padding(horizontal = 10.dp, vertical = 4.dp)
-                ) {
-                    Text(
-                        text = task.categoryDisplayName,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (task.category == "study") AppPrimaryBlue else Color(0xFFEA580C)
-                    )
-                }
-
-                // Tag ưu tiên
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(if (task.isHighPriority) Color(0xFFFEE2E2) else Color(0xFFF3F4F6))
-                        .padding(horizontal = 10.dp, vertical = 4.dp)
-                ) {
-                    Text(
-                        text = if (task.isHighPriority) "Ưu tiên cao" else "Bình thường",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (task.isHighPriority) Color(0xFFDC2626) else TextGray
-                    )
+            // 1. Metadata Chips: Category + Priority + optional "Đã xong"
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                CategoryPill(category = task.category)
+                PriorityPill(priority = task.priority)
+                if (task.done) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(colors.successBg)
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = "Đã xong",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.successFg
+                        )
+                    }
                 }
             }
 
-            // 2. Tiêu đề công việc lớn
+            // 2. Large Title
             Text(
                 text = task.title,
-                fontSize = 22.sp,
+                fontSize = 26.sp,
+                lineHeight = 34.sp,
                 fontWeight = FontWeight.Bold,
-                color = TextDark,
+                color = if (task.done) colors.textMuted else colors.textPrimary,
                 textDecoration = if (task.done) TextDecoration.LineThrough else TextDecoration.None
             )
 
-            // 3. Khối thông tin thời gian (Hạn chót & Nhắc nhở)
+            // 3. Info Card: Hạn chót & Nhắc nhở
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                colors = CardDefaults.cardColors(containerColor = colors.surface),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 15.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Icon(
-                            imageVector = Icons.Default.CalendarToday,
+                            imageVector = Icons.Outlined.CalendarToday,
                             contentDescription = "Hạn chót",
-                            tint = TextGray,
-                            modifier = Modifier.size(18.dp)
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(19.dp)
                         )
                         Spacer(modifier = Modifier.width(10.dp))
-                        Text(text = "Hạn chót", fontSize = 13.sp, color = TextGray)
+                        Text(
+                            text = "Hạn chót",
+                            fontSize = 15.sp,
+                            color = colors.textSecondary
+                        )
                         Spacer(modifier = Modifier.weight(1f))
                         Text(
-                            text = "${task.date}, ${task.time}",
-                            fontSize = 13.sp,
+                            text = task.formattedDateTime,
+                            fontSize = 15.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = TextDark
+                            color = colors.textPrimary
                         )
                     }
 
-                    HorizontalDivider(
-                        modifier = Modifier.padding(vertical = 12.dp),
-                        color = Color(0xFFF3F4F6)
-                    )
+                    HorizontalDivider(color = colors.divider)
 
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 15.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Icon(
-                            imageVector = Icons.Default.NotificationsNone,
+                            imageVector = Icons.Outlined.Notifications,
                             contentDescription = "Nhắc nhở",
-                            tint = TextGray,
-                            modifier = Modifier.size(18.dp)
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(19.dp)
                         )
                         Spacer(modifier = Modifier.width(10.dp))
-                        Text(text = "Nhắc nhở", fontSize = 13.sp, color = TextGray)
+                        Text(
+                            text = "Nhắc nhở",
+                            fontSize = 15.sp,
+                            color = colors.textSecondary
+                        )
                         Spacer(modifier = Modifier.weight(1f))
                         Text(
-                            text = task.reminder,
-                            fontSize = 13.sp,
+                            text = task.reminderDisplayText,
+                            fontSize = 15.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = TextDark
+                            color = colors.textPrimary
                         )
                     }
                 }
             }
 
-            // 4. Khối Ghi chú
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "Ghi chú",
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = TextDark
-                )
-
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFFF9FAFB)),
-                    border = CardDefaults.outlinedCardBorder().copy(brush = androidx.compose.ui.graphics.SolidColor(Color(0xFFE5E7EB)))
-                ) {
+            // 4. Ghi chú block (hidden completely if note is blank)
+            if (task.note.isNotBlank()) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = if (task.note.isNotBlank()) task.note else "Không có ghi chú nào.",
+                        text = "Ghi chú",
                         fontSize = 14.sp,
-                        color = if (task.note.isNotBlank()) TextDark else TextGray,
-                        modifier = Modifier.padding(14.dp)
+                        fontWeight = FontWeight.Medium,
+                        color = colors.textSecondary
                     )
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = colors.surface),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                    ) {
+                        Text(
+                            text = task.note,
+                            fontSize = 15.sp,
+                            lineHeight = 22.sp,
+                            color = colors.textPrimary,
+                            modifier = Modifier.padding(16.dp)
+                        )
+                    }
                 }
             }
 
-            // 5. Khối Việc nhỏ (Subtasks)
+            // 5. Việc nhỏ (Subtasks)
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -316,93 +433,161 @@ fun TaskDetailScreen(
                 ) {
                     Text(
                         text = "Việc nhỏ",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = TextDark
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = colors.textSecondary
                     )
                     Text(
-                        text = "$doneSubtasksCount/$totalSubtasksCount",
+                        text = "$doneSubtasks/$totalSubtasks",
                         fontSize = 13.sp,
-                        color = TextGray
+                        fontWeight = FontWeight.Medium,
+                        color = colors.textSecondary
                     )
+                }
+
+                // 6dp horizontal progress bar
+                if (totalSubtasks > 0) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(colors.subtleBg)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(subProgress)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(colors.accent)
+                        )
+                    }
                 }
 
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                    colors = CardDefaults.cardColors(containerColor = colors.surface),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                 ) {
-                    Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
-                        task.subtasks.forEach { subTask ->
-                            SubTaskItemRow(
-                                subTask = subTask,
-                                onToggle = { taskViewModel.toggleSubTaskDone(task.id, subTask.id) },
-                                onDelete = { taskViewModel.deleteSubTask(task.id, subTask.id) }
+                    Column(modifier = Modifier.padding(horizontal = 14.dp)) {
+                        if (task.subtasks.isEmpty()) {
+                            Text(
+                                text = "Chưa có việc nhỏ nào. Chia nhỏ để dễ bắt đầu hơn.",
+                                fontSize = 14.sp,
+                                color = colors.textSecondary,
+                                modifier = Modifier.padding(vertical = 16.dp)
                             )
+                            HorizontalDivider(color = colors.divider)
+                        } else {
+                            task.subtasks.forEach { subTask ->
+                                SubTaskRow(
+                                    subTask = subTask,
+                                    onToggle = { taskViewModel.toggleSubTaskDone(task.id, subTask.id) },
+                                    onEdit = {
+                                        editingSubTask = subTask
+                                        editingSubTaskTitle = subTask.title
+                                    },
+                                    onDelete = { taskViewModel.deleteSubTask(task.id, subTask.id) }
+                                )
+                                HorizontalDivider(color = colors.divider)
+                            }
                         }
 
-                        // Dòng thêm việc nhỏ
+                        // Inline add subtask row
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { showAddSubTaskDialog = true }
-                                .padding(vertical = 12.dp),
+                                .heightIn(min = 52.dp)
+                                .padding(vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Add,
+                                imageVector = Icons.Rounded.Add,
                                 contentDescription = "Thêm việc nhỏ",
-                                tint = AppPrimaryBlue,
-                                modifier = Modifier.size(18.dp)
+                                tint = colors.accentText,
+                                modifier = Modifier.size(20.dp)
                             )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Box(modifier = Modifier.weight(1f)) {
+                                if (inlineNewSubtask.isEmpty()) {
+                                    Text(
+                                        text = "Thêm việc nhỏ",
+                                        fontSize = 15.sp,
+                                        color = colors.textMuted
+                                    )
+                                }
+                                BasicTextField(
+                                    value = inlineNewSubtask,
+                                    onValueChange = { inlineNewSubtask = it },
+                                    singleLine = true,
+                                    textStyle = TextStyle(
+                                        color = colors.textPrimary,
+                                        fontSize = 15.sp
+                                    ),
+                                    cursorBrush = SolidColor(colors.accent),
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                    keyboardActions = KeyboardActions(onDone = { submitInlineSubtask() }),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
                             Spacer(modifier = Modifier.width(8.dp))
+                            val canAdd = inlineNewSubtask.isNotBlank()
                             Text(
-                                text = "Thêm việc nhỏ",
-                                fontSize = 13.sp,
+                                text = "Thêm",
+                                fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = AppPrimaryBlue
+                                color = if (canAdd) colors.accentText else colors.textMuted,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable(enabled = canAdd) { submitInlineSubtask() }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
                             )
                         }
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(16.dp))
         }
     }
 
-    // Dialog thêm việc nhỏ
-    if (showAddSubTaskDialog) {
+    // Dialog to edit subtask title
+    val activeEdit = editingSubTask
+    if (activeEdit != null) {
         AlertDialog(
-            onDismissRequest = { showAddSubTaskDialog = false },
-            title = { Text("Thêm việc nhỏ") },
+            onDismissRequest = { editingSubTask = null },
+            containerColor = colors.surface,
+            title = {
+                Text(
+                    text = "Sửa việc nhỏ",
+                    fontWeight = FontWeight.Bold,
+                    color = colors.textPrimary
+                )
+            },
             text = {
                 OutlinedTextField(
-                    value = newSubTaskTitle,
-                    onValueChange = { newSubTaskTitle = it },
-                    label = { Text("Tên việc nhỏ") },
+                    value = editingSubTaskTitle,
+                    onValueChange = { editingSubTaskTitle = it },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
             },
             confirmButton = {
-                Button(
+                TextButton(
                     onClick = {
-                        if (newSubTaskTitle.isNotBlank()) {
-                            taskViewModel.addSubTask(task.id, newSubTaskTitle)
-                            newSubTaskTitle = ""
-                            showAddSubTaskDialog = false
+                        if (editingSubTaskTitle.isNotBlank()) {
+                            taskViewModel.editSubTask(task.id, activeEdit.id, editingSubTaskTitle)
+                            editingSubTask = null
                         }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = AppPrimaryBlue)
+                    }
                 ) {
-                    Text("Thêm")
+                    Text("Lưu", color = colors.accentText, fontWeight = FontWeight.SemiBold)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showAddSubTaskDialog = false }) {
-                    Text("Huỷ")
+                TextButton(onClick = { editingSubTask = null }) {
+                    Text("Hủy", color = colors.textSecondary)
                 }
             }
         )
@@ -410,39 +595,54 @@ fun TaskDetailScreen(
 }
 
 @Composable
-private fun SubTaskItemRow(
+private fun SubTaskRow(
     subTask: SubTask,
     onToggle: () -> Unit,
+    onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val colors = UthTheme.colors
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 8.dp),
+            .heightIn(min = 52.dp)
+            .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        CircularCheckbox(
+        RoundedSquareCheckbox(
             checked = subTask.done,
-            onCheckedChange = onToggle,
-            size = 20
+            onCheckedChange = onToggle
         )
-        Spacer(modifier = Modifier.width(10.dp))
+        Spacer(modifier = Modifier.width(12.dp))
         Text(
             text = subTask.title,
-            fontSize = 13.sp,
-            color = if (subTask.done) TextGray else TextDark,
+            fontSize = 15.sp,
+            color = if (subTask.done) colors.textMuted else colors.textPrimary,
             textDecoration = if (subTask.done) TextDecoration.LineThrough else TextDecoration.None,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
         IconButton(
-            onClick = onDelete,
-            modifier = Modifier.size(24.dp)
+            onClick = onEdit,
+            modifier = Modifier.size(34.dp)
         ) {
             Icon(
-                imageVector = Icons.Default.DeleteOutline,
+                imageVector = Icons.Outlined.Edit,
+                contentDescription = "Sửa việc nhỏ",
+                tint = colors.textSecondary,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+        IconButton(
+            onClick = onDelete,
+            modifier = Modifier.size(34.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Delete,
                 contentDescription = "Xóa việc nhỏ",
-                tint = Color(0xFF9CA3AF),
-                modifier = Modifier.size(16.dp)
+                tint = colors.destructive,
+                modifier = Modifier.size(18.dp)
             )
         }
     }
