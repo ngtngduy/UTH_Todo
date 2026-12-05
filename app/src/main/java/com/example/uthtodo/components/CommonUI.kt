@@ -1,9 +1,19 @@
 package com.example.uthtodo.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,63 +22,159 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.FormatListBulleted
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
+import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.uthtodo.ui.theme.UthTheme
 
-val AppPrimaryBlue = Color(0xFF2563EB)
-val AppBackgroundLight = Color(0xFFF9FAFB)
-val TextDark = Color(0xFF111827)
-val TextGray = Color(0xFF6B7280)
+/**
+ * Exact vector recreation of the UTH Todo app logo (viewBox 0 0 100 100):
+ * Rounded square with checked circle + top line and unchecked circle + bottom line.
+ */
+@Composable
+fun UthTodoLogo(
+    size: Dp,
+    cornerRadius: Dp,
+    modifier: Modifier = Modifier,
+    inverted: Boolean = false
+) {
+    val colors = UthTheme.colors
+    val containerColor = if (inverted) Color.White else colors.accent
+    val fgColor = if (inverted) colors.accent else Color.White
+    val checkColor = if (inverted) Color.White else colors.accent
+
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(RoundedCornerShape(cornerRadius))
+            .background(containerColor),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.size(size)) {
+            val w = this.size.width
+            val h = this.size.height
+            fun sx(v: Float) = v / 100f * w
+            fun sy(v: Float) = v / 100f * h
+
+            // Top checked circle (31, 37, r=9.5)
+            drawCircle(
+                color = fgColor,
+                radius = sx(9.5f),
+                center = Offset(sx(31f), sy(37f))
+            )
+            // Checkmark inside top circle
+            val checkPath = Path().apply {
+                moveTo(sx(26.8f), sy(37.2f))
+                lineTo(sx(29.8f), sy(40.2f))
+                lineTo(sx(35.6f), sy(34.0f))
+            }
+            drawPath(
+                path = checkPath,
+                color = checkColor,
+                style = Stroke(
+                    width = sx(3.2f),
+                    cap = StrokeCap.Round,
+                    join = StrokeJoin.Round
+                )
+            )
+            // Top horizontal pill line (x=47, y=33.5, w=27, h=7)
+            drawRoundRect(
+                color = fgColor,
+                topLeft = Offset(sx(47f), sy(33.5f)),
+                size = Size(sx(27f), sy(7f)),
+                cornerRadius = CornerRadius(sx(3.5f), sy(3.5f))
+            )
+
+            // Bottom unchecked circle (31, 63, r=7.8, stroke)
+            drawCircle(
+                color = fgColor.copy(alpha = 0.58f),
+                radius = sx(7.8f),
+                center = Offset(sx(31f), sy(63f)),
+                style = Stroke(width = sx(3.2f))
+            )
+            // Bottom horizontal pill line (x=47, y=59.5, w=18, h=7)
+            drawRoundRect(
+                color = fgColor.copy(alpha = 0.48f),
+                topLeft = Offset(sx(47f), sy(59.5f)),
+                size = Size(sx(18f), sy(7f)),
+                cornerRadius = CornerRadius(sx(3.5f), sy(3.5f))
+            )
+        }
+    }
+}
+
+@Composable
+fun GoogleGBadge(
+    modifier: Modifier = Modifier,
+    size: Dp = 24.dp
+) {
+    val colors = UthTheme.colors
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(CircleShape)
+            .border(1.dp, colors.border, CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = "G",
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            color = colors.textSecondary
+        )
+    }
+}
 
 @Composable
 fun CategoryPill(
     category: String,
     modifier: Modifier = Modifier
 ) {
+    val colors = UthTheme.colors
     val isStudy = category == "study"
-    val bgColor = if (isStudy) Color(0xFFEFF6FF) else Color(0xFFFFF7ED)
-    val textColor = if (isStudy) AppPrimaryBlue else Color(0xFFEA580C)
+    val bgColor = if (isStudy) colors.studyBg else colors.lifeBg
+    val textColor = if (isStudy) colors.studyFg else colors.lifeFg
     val textLabel = if (isStudy) "Học tập" else "Cuộc sống"
 
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(6.dp))
             .background(bgColor)
-            .padding(horizontal = 6.dp, vertical = 2.dp)
+            .padding(horizontal = 8.dp, vertical = 2.dp)
     ) {
         Text(
             text = textLabel,
@@ -80,96 +186,247 @@ fun CategoryPill(
 }
 
 @Composable
+fun PriorityPill(
+    priority: String,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
+) {
+    val colors = UthTheme.colors
+    val isHigh = priority.equals("high", ignoreCase = true)
+    val bgColor = if (isHigh) colors.highPriorityBg else colors.subtleBg
+    val textColor = if (isHigh) colors.highPriorityFg else colors.textSecondary
+    val label = if (compact) {
+        "Gấp"
+    } else {
+        when (priority.lowercase()) {
+            "high" -> "Ưu tiên cao"
+            "low" -> "Ưu tiên thấp"
+            else -> "Ưu tiên vừa"
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(bgColor)
+            .padding(horizontal = 8.dp, vertical = if (compact) 3.dp else 4.dp)
+    ) {
+        Text(
+            text = label,
+            fontSize = if (compact) 11.sp else 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = textColor
+        )
+    }
+}
+
+@Composable
 fun CircularCheckbox(
     checked: Boolean,
     onCheckedChange: () -> Unit,
     modifier: Modifier = Modifier,
-    size: Int = 24
+    size: Dp = 26.dp
 ) {
+    val colors = UthTheme.colors
+    val bg by animateColorAsState(
+        targetValue = if (checked) colors.accent else Color.Transparent,
+        animationSpec = tween(150),
+        label = "circleCheckBg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (checked) colors.accent else colors.uncheckedBorder,
+        animationSpec = tween(150),
+        label = "circleCheckBorder"
+    )
+
     Box(
         modifier = modifier
-            .size(size.dp)
+            .size(size)
             .clip(CircleShape)
-            .background(if (checked) AppPrimaryBlue else Color.Transparent)
-            .border(
-                BorderStroke(2.dp, if (checked) AppPrimaryBlue else Color(0xFFD1D5DB)),
-                CircleShape
-            )
+            .background(bg)
+            .border(BorderStroke(1.8.dp, borderColor), CircleShape)
             .clickable { onCheckedChange() },
         contentAlignment = Alignment.Center
     ) {
         if (checked) {
             Icon(
-                imageVector = Icons.Default.Check,
+                imageVector = Icons.Rounded.Check,
                 contentDescription = "Hoàn thành",
                 tint = Color.White,
-                modifier = Modifier.size((size * 0.65).dp)
+                modifier = Modifier.size(size * 0.62f)
             )
         }
     }
 }
 
 @Composable
+fun RoundedSquareCheckbox(
+    checked: Boolean,
+    onCheckedChange: () -> Unit,
+    modifier: Modifier = Modifier,
+    size: Dp = 22.dp
+) {
+    val colors = UthTheme.colors
+    val shape = RoundedCornerShape(6.dp)
+    val bg by animateColorAsState(
+        targetValue = if (checked) colors.accent else Color.Transparent,
+        animationSpec = tween(150),
+        label = "sqCheckBg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (checked) colors.accent else colors.uncheckedBorder,
+        animationSpec = tween(150),
+        label = "sqCheckBorder"
+    )
+
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(shape)
+            .background(bg)
+            .border(BorderStroke(1.6.dp, borderColor), shape)
+            .clickable { onCheckedChange() },
+        contentAlignment = Alignment.Center
+    ) {
+        if (checked) {
+            Icon(
+                imageVector = Icons.Rounded.Check,
+                contentDescription = "Hoàn thành",
+                tint = Color.White,
+                modifier = Modifier.size(size * 0.68f)
+            )
+        }
+    }
+}
+
+@Composable
+fun IosSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = UthTheme.colors
+    val trackColor by animateColorAsState(
+        targetValue = if (checked) colors.switchOnTrack else colors.switchOffTrack,
+        animationSpec = tween(180),
+        label = "iosSwitchTrack"
+    )
+    val thumbOffset by animateDpAsState(
+        targetValue = if (checked) 22.dp else 2.dp,
+        animationSpec = tween(180),
+        label = "iosSwitchThumb"
+    )
+    val interactionSource = remember { MutableInteractionSource() }
+
+    Box(
+        modifier = modifier
+            .width(51.dp)
+            .height(31.dp)
+            .clip(CircleShape)
+            .background(trackColor)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null
+            ) { onCheckedChange(!checked) },
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Box(
+            modifier = Modifier
+                .offset(x = thumbOffset)
+                .size(27.dp)
+                .shadow(2.dp, CircleShape)
+                .clip(CircleShape)
+                .background(Color.White)
+        )
+    }
+}
+
+@Composable
 fun AppBottomBar(
     currentRoute: String,
+    unreadNotificationsCount: Int = 0,
     onNavigate: (String) -> Unit,
     onAddClick: () -> Unit
 ) {
-    Surface(
+    val colors = UthTheme.colors
+
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .navigationBarsPadding(),
-        shadowElevation = 16.dp,
-        color = Color.White
+            .background(colors.surface)
+            .navigationBarsPadding()
     ) {
+        HorizontalDivider(
+            color = colors.navBorder,
+            thickness = 1.dp,
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+                .height(68.dp)
+                .padding(horizontal = 6.dp),
             horizontalArrangement = Arrangement.SpaceAround,
             verticalAlignment = Alignment.CenterVertically
         ) {
             BottomNavItem(
-                icon = Icons.Default.Home,
+                icon = Icons.Outlined.Home,
                 label = "Trang chủ",
                 isSelected = currentRoute == "home",
-                onClick = { onNavigate("home") }
+                onClick = { onNavigate("home") },
+                modifier = Modifier.weight(1f)
             )
             BottomNavItem(
-                icon = Icons.Default.FormatListBulleted,
+                icon = Icons.AutoMirrored.Outlined.FormatListBulleted,
                 label = "Danh sách",
                 isSelected = currentRoute == "taskList",
-                onClick = { onNavigate("taskList") }
+                onClick = { onNavigate("taskList") },
+                modifier = Modifier.weight(1f)
             )
 
-            // Nút thêm FAB ở giữa
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .background(AppPrimaryBlue)
-                    .clickable { onAddClick() },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Add,
-                    contentDescription = "Thêm việc mới",
-                    tint = Color.White,
-                    modifier = Modifier.size(28.dp)
-                )
-            }
+            // Spacer slot for elevated center FAB
+            Spacer(modifier = Modifier.width(68.dp))
 
             BottomNavItem(
-                icon = Icons.Default.Notifications,
+                icon = Icons.Outlined.Notifications,
                 label = "Thông báo",
                 isSelected = currentRoute == "notifications",
-                onClick = { /* Demo tab */ }
+                showBadge = unreadNotificationsCount > 0,
+                onClick = { onNavigate("notifications") },
+                modifier = Modifier.weight(1f)
             )
             BottomNavItem(
-                icon = Icons.Default.Tune,
+                icon = Icons.Outlined.Tune,
                 label = "Cài đặt",
-                isSelected = currentRoute == "profileScreen",
-                onClick = { onNavigate("profileScreen") }
+                isSelected = currentRoute == "settings",
+                onClick = { onNavigate("settings") },
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        // Elevated center "+" FAB (56dp, protruding above the bar)
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .offset(y = (-16).dp)
+                .size(56.dp)
+                .shadow(
+                    elevation = 10.dp,
+                    shape = CircleShape,
+                    ambientColor = colors.accent.copy(alpha = 0.45f),
+                    spotColor = colors.accent.copy(alpha = 0.45f)
+                )
+                .clip(CircleShape)
+                .background(colors.accent)
+                .clickable { onAddClick() },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Add,
+                contentDescription = "Thêm việc mới",
+                tint = Color.White,
+                modifier = Modifier.size(30.dp)
             )
         }
     }
@@ -180,118 +437,86 @@ private fun BottomNavItem(
     icon: ImageVector,
     label: String,
     isSelected: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    showBadge: Boolean = false
 ) {
+    val colors = UthTheme.colors
+    val tint = if (isSelected) colors.accentText else colors.textSecondary
+    val interactionSource = remember { MutableInteractionSource() }
+
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .clickable { onClick() }
-            .padding(horizontal = 10.dp, vertical = 4.dp)
+        verticalArrangement = Arrangement.Center,
+        modifier = modifier
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null
+            ) { onClick() }
+            .padding(vertical = 6.dp)
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = label,
-            tint = if (isSelected) AppPrimaryBlue else Color(0xFF9CA3AF),
-            modifier = Modifier.size(22.dp)
-        )
+        Box {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = tint,
+                modifier = Modifier.size(23.dp)
+            )
+            if (showBadge) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(colors.unreadDot)
+                        .align(Alignment.TopEnd)
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(3.dp))
         Text(
             text = label,
             fontSize = 11.sp,
-            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (isSelected) AppPrimaryBlue else Color(0xFF9CA3AF)
+            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+            color = tint,
+            maxLines = 1
         )
     }
 }
 
 @Composable
-fun AddTaskDialog(
-    onDismiss: () -> Unit,
-    onTaskCreated: (title: String, category: String, time: String, priority: String, note: String) -> Unit
+fun UthToastOverlay(
+    message: String?,
+    modifier: Modifier = Modifier
 ) {
-    var title by remember { mutableStateOf("") }
-    var note by remember { mutableStateOf("") }
-    var category by remember { mutableStateOf("study") } // "study" hoặc "life"
-    var time by remember { mutableStateOf("14:00") }
-    var isUrgent by remember { mutableStateOf(false) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Thêm việc mới", fontWeight = FontWeight.Bold) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = { Text("Tên công việc") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
-                )
-
-                OutlinedTextField(
-                    value = note,
-                    onValueChange = { note = it },
-                    label = { Text("Ghi chú (tuỳ chọn)") },
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = category == "study",
-                        onClick = { category = "study" },
-                        label = { Text("Học tập") }
-                    )
-                    FilterChip(
-                        selected = category == "life",
-                        onClick = { category = "life" },
-                        label = { Text("Cuộc sống") }
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+    val colors = UthTheme.colors
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(top = 12.dp, start = 24.dp, end = 24.dp),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        AnimatedVisibility(
+            visible = message != null,
+            enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { -it },
+            exit = fadeOut(tween(180)) + slideOutVertically(tween(200)) { -it }
+        ) {
+            if (message != null) {
+                Box(
+                    modifier = Modifier
+                        .shadow(8.dp, RoundedCornerShape(999.dp))
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(colors.toastBg)
+                        .padding(horizontal = 18.dp, vertical = 10.dp)
                 ) {
-                    OutlinedTextField(
-                        value = time,
-                        onValueChange = { time = it },
-                        label = { Text("Giờ") },
-                        modifier = Modifier.weight(1f),
-                        singleLine = true
-                    )
-                    Spacer(modifier = Modifier.size(8.dp))
-                    FilterChip(
-                        selected = isUrgent,
-                        onClick = { isUrgent = !isUrgent },
-                        label = { Text(if (isUrgent) "Gấp" else "Bình thường") }
+                    Text(
+                        text = message,
+                        color = Color.White,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium
                     )
                 }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    if (title.isNotBlank()) {
-                        onTaskCreated(
-                            title,
-                            category,
-                            time,
-                            if (isUrgent) "high" else "medium",
-                            note
-                        )
-                        onDismiss()
-                    }
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = AppPrimaryBlue)
-            ) {
-                Text("Tạo mới")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Huỷ")
             }
         }
-    )
+    }
 }
