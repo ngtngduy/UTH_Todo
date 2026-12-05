@@ -1,11 +1,7 @@
 package com.example.uthtodo
 
-import androidx.credentials.GetCredentialRequest
-
 import android.util.Log
-import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,8 +15,10 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -34,161 +32,209 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.credentials.CredentialManager
-import com.google.android.libraries.identity.googleid.GetGoogleIdOption
-import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.example.uthtodo.components.GoogleGBadge
+import com.example.uthtodo.components.UthTodoLogo
+import com.example.uthtodo.ui.theme.UthTheme
 import com.google.firebase.Firebase
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.launch
 
 @Composable
-fun LoginScreen(onLoginSuccess: () -> Unit) {
-    val PrimaryBlue = Color(0xFF2F5BEA)
-
+fun LoginScreen(
+    userViewModel: UserViewModel,
+    onShowToast: (String) -> Unit,
+    onLoginSuccess: () -> Unit
+) {
+    val colors = UthTheme.colors
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val webClientId = stringResource(R.string.default_web_client_id)
 
+    var isConnectingGoogle by remember { mutableStateOf(false) }
+    var isConnectingGuest by remember { mutableStateOf(false) }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(28.dp)
+            .background(colors.authBackground)
             .statusBarsPadding()
             .navigationBarsPadding()
+            .padding(horizontal = 28.dp, vertical = 24.dp)
     ) {
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.Center
         ) {
-            Image(
-                painter = painterResource(id = R.drawable.icon1),
-                contentDescription = null,
-                modifier = Modifier
-                    .size(96.dp)
-                    .background(PrimaryBlue, RoundedCornerShape(26.dp))
-                    .shadow(
-                        elevation = 30.dp,
-                        shape = RoundedCornerShape(16.dp)
-                    ),
-                alignment = Alignment.TopCenter
+            Box(
+                modifier = Modifier.shadow(
+                    elevation = 16.dp,
+                    shape = RoundedCornerShape(22.dp),
+                    ambientColor = colors.accent.copy(alpha = 0.35f),
+                    spotColor = colors.accent.copy(alpha = 0.35f)
+                )
+            ) {
+                UthTodoLogo(
+                    size = 88.dp,
+                    cornerRadius = 22.dp
+                )
+            }
 
+            Spacer(modifier = Modifier.height(28.dp))
 
-            )
-            Spacer(modifier = Modifier.height(12.dp))
             Text(
-                "Chào mừng đến với \nUTH Todo",
+                text = "Chào mừng đến với\nUTH Todo",
                 fontWeight = FontWeight.Bold,
-                fontSize = 30.sp
+                fontSize = 30.sp,
+                lineHeight = 38.sp,
+                color = colors.textPrimary
             )
+
             Spacer(modifier = Modifier.height(12.dp))
+
             Text(
-                "Đăng nhập để lưu công việc và đồng bộ \ntrên mọi thiết bị của bạn.",
+                text = "Đăng nhập để lưu công việc và đồng bộ trên mọi thiết bị của bạn.",
                 fontSize = 16.sp,
-                color = Color.Gray
+                lineHeight = 24.sp,
+                color = colors.textSecondary
             )
         }
+
+        // Google Sign-In button
         OutlinedButton(
             onClick = {
+                if (isConnectingGoogle || isConnectingGuest) return@OutlinedButton
+                isConnectingGoogle = true
                 scope.launch {
                     try {
                         val token = getGoogleToken(context, webClientId)
                         val credential = GoogleAuthProvider.getCredential(token, null)
                         Firebase.auth.signInWithCredential(credential)
                             .addOnCompleteListener { task ->
+                                isConnectingGoogle = false
                                 if (task.isSuccessful) {
-                                    Log.d("AUTH", "uid = ${Firebase.auth.currentUser?.uid}")
-                                    Toast.makeText(context, "Đăng nhập thành công", Toast.LENGTH_SHORT).show()
+                                    val user = Firebase.auth.currentUser
+                                    val email = user?.email.orEmpty()
+                                    userViewModel.refreshFromFirebase()
+                                    onShowToast(
+                                        if (email.isNotBlank()) "Đã đăng nhập: $email"
+                                        else "Đăng nhập thành công"
+                                    )
                                     onLoginSuccess()
                                 } else {
-                                    Log.e("AUTH", "lỗi Firebase: ${task.exception?.message}")
-                                    Toast.makeText(context, "Đăng nhập thất bại", Toast.LENGTH_SHORT).show()
+                                    Log.e("AUTH", "Lỗi Firebase: ${task.exception?.message}")
+                                    onShowToast("Đăng nhập Google thất bại")
                                 }
                             }
                     } catch (e: Exception) {
-                        Log.e("AUTH", "lỗi Google: ${e.message}")
-                        Toast.makeText(context, "Đăng nhập thất bại", Toast.LENGTH_SHORT).show()
-
+                        isConnectingGoogle = false
+                        Log.e("AUTH", "Lỗi Google: ${e.message}")
+                        onShowToast("Không thể kết nối Google")
                     }
                 }
             },
+            enabled = !isConnectingGoogle && !isConnectingGuest,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(56.dp),
             shape = RoundedCornerShape(16.dp),
-            border = BorderStroke(1.dp, Color(0xFFD8D8DE)),
+            border = BorderStroke(1.dp, colors.border),
             colors = ButtonDefaults.outlinedButtonColors(
-                containerColor = Color.White,
-                contentColor = Color(0xFF1C1C1E)
+                containerColor = colors.surface,
+                contentColor = colors.textPrimary
             )
         ) {
-            Text("Google", fontWeight = FontWeight.SemiBold)
+            if (isConnectingGoogle) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(18.dp),
+                    strokeWidth = 2.dp,
+                    color = colors.accentText
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = "Đang kết nối…",
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.textSecondary
+                )
+            } else {
+                GoogleGBadge()
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = "Tiếp tục với Google",
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.textPrimary
+                )
+            }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth()
         ) {
-            HorizontalDivider(modifier = Modifier.weight(1f))
+            HorizontalDivider(modifier = Modifier.weight(1f), color = colors.divider)
             Text(
-                " hoặc ",
+                text = "hoặc",
                 fontSize = 13.sp,
-                color = Color.Gray
+                color = colors.textSecondary,
+                modifier = Modifier.padding(horizontal = 12.dp)
             )
-            HorizontalDivider(modifier = Modifier.weight(1f))
-
+            HorizontalDivider(modifier = Modifier.weight(1f), color = colors.divider)
         }
+
+        Spacer(modifier = Modifier.height(6.dp))
+
         Box(
             modifier = Modifier.fillMaxWidth(),
             contentAlignment = Alignment.Center
         ) {
-            TextButton(onClick = {
-                Firebase.auth.signInAnonymously()
-                    .addOnCompleteListener { task ->
-                        if (task.isSuccessful) {
-                            Log.d("AUTH", "uid = ${Firebase.auth.currentUser?.uid}")
-                            Toast.makeText(context, "Đăng nhập thành công", Toast.LENGTH_SHORT).show()
-                            onLoginSuccess()
-                        } else {
-                            Log.d("AUTH", "lỗi: ${task.exception?.message}")
-                            Toast.makeText(context, "Đăng nhập thất bại", Toast.LENGTH_SHORT).show()
-                        }
+            TextButton(
+                onClick = {
+                    if (isConnectingGoogle || isConnectingGuest) return@TextButton
+                    isConnectingGuest = true
+                    runCatching {
+                        Firebase.auth.signInAnonymously()
+                            .addOnCompleteListener {
+                                isConnectingGuest = false
+                                userViewModel.setGuestMode()
+                                onLoginSuccess()
+                            }
+                    }.onFailure {
+                        isConnectingGuest = false
+                        userViewModel.setGuestMode()
+                        onLoginSuccess()
                     }
-            }
+                },
+                modifier = Modifier.height(48.dp)
             ) {
                 Text(
-                    "Dùng thử không cần tài khoản",
+                    text = "Dùng thử không cần tài khoản",
                     fontSize = 16.sp,
-                    color = PrimaryBlue,
+                    color = colors.accentText,
                     textAlign = TextAlign.Center,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.SemiBold
                 )
             }
         }
-        Spacer(modifier = Modifier.height(16.dp))
+
+        Spacer(modifier = Modifier.height(14.dp))
+
         Text(
-            "Khi tiếp tục, bạn đồng ý với Điều khoản sử dụng và Chính sách quyền riêng tư của UTH Todo.",
-            color = Color.Gray,
+            text = "Khi tiếp tục, bạn đồng ý với Điều khoản sử dụng và Chính sách quyền riêng tư của UTH Todo.",
+            color = colors.textSecondary,
             fontSize = 12.sp,
-            textAlign = TextAlign.Center
+            lineHeight = 18.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
         )
     }
-
 }
-
-//
-//@Preview (showBackground = true, showSystemUi = true)
-//@Composable
-//fun LoginScreenPreview(onLoginSuccess: () -> Unit) {
-//    LoginScreen()
-//}
