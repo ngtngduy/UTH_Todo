@@ -1,7 +1,6 @@
 package com.example.uthtodo
 
 import android.util.Log
-import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -16,25 +15,23 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CenterAlignedTopAppBar
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,139 +41,124 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.uthtodo.components.AppPrimaryBlue
-import com.example.uthtodo.components.TextDark
+import com.example.uthtodo.components.GoogleGBadge
+import com.example.uthtodo.model.DateHelper
+import com.example.uthtodo.ui.theme.UthTheme
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuthUserCollisionException
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProfileScreen(
     taskViewModel: TaskViewModel,
+    userViewModel: UserViewModel,
+    backLabel: String = "Cài đặt",
     onLogoutClick: () -> Unit,
-    onBackClick: () -> Unit
+    onBackClick: () -> Unit,
+    onShowToast: (String) -> Unit
 ) {
-    val currentUser = try { Firebase.auth.currentUser } catch (e: Exception) { null }
+    val colors = UthTheme.colors
     val context = LocalContext.current
     val webClientId = stringResource(R.string.default_web_client_id)
     val scope = rememberCoroutineScope()
 
-    var isGoogleLinked by remember { mutableStateOf(currentUser != null && !currentUser.isAnonymous) }
-
-    val dn = currentUser?.displayName
-    val em = currentUser?.email
-    val isAnonymous = currentUser?.isAnonymous ?: true
-
-    var name by remember {
-        mutableStateOf(
-            if (isAnonymous || dn.isNullOrBlank()) "Khách" else dn
-        )
-    }
-    var emailSubtitle by remember {
-        mutableStateOf(
-            if (isAnonymous || em.isNullOrBlank()) "Chưa liên kết tài khoản" else em
-        )
-    }
-
-    // Dynamic stats from TaskViewModel
+    val userState by userViewModel.uiState.collectAsStateWithLifecycle()
     val totalDone by taskViewModel.totalDoneCount.collectAsStateWithLifecycle()
     val totalPending by taskViewModel.totalPendingCount.collectAsStateWithLifecycle()
     val completionRate by taskViewModel.completionRate.collectAsStateWithLifecycle()
 
-    val avatarInitial = remember(name, isAnonymous) {
-        if (isAnonymous || name == "Khách") {
-            "K"
-        } else {
-            val parts = name.trim().split(" ")
-            if (parts.size >= 2) {
-                "${parts.first().first().uppercaseChar()}${parts.last().first().uppercaseChar()}"
-            } else if (name.isNotEmpty()) {
-                name.take(1).uppercase()
-            } else {
-                "K"
-            }
-        }
-    }
+    var isLinkingGoogle by remember { mutableStateOf(false) }
 
     Scaffold(
-        containerColor = Color(0xFFF8FAFC),
+        containerColor = colors.background,
         topBar = {
-            CenterAlignedTopAppBar(
-                title = { Text("Hồ sơ", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = TextDark) },
-                navigationIcon = {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { onBackClick() }
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Cài đặt",
-                            tint = AppPrimaryBlue,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "Cài đặt",
-                            fontSize = 15.sp,
-                            color = AppPrimaryBlue,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                    containerColor = Color(0xFFF8FAFC)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { onBackClick() }
+                        .padding(horizontal = 4.dp, vertical = 4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                        contentDescription = backLabel,
+                        tint = colors.accentText,
+                        modifier = Modifier.size(24.dp)
+                    )
+                    Text(
+                        text = backLabel,
+                        fontSize = 16.sp,
+                        color = colors.accentText,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+
+                Text(
+                    text = "Hồ sơ",
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 17.sp,
+                    color = colors.textPrimary,
+                    modifier = Modifier.align(Alignment.Center)
                 )
-            )
+            }
         },
         bottomBar = {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .background(colors.background)
                     .navigationBarsPadding()
-                    .padding(horizontal = 20.dp, vertical = 16.dp),
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
                 contentAlignment = Alignment.Center
             ) {
-                OutlinedButton(
-                    onClick = onLogoutClick,
+                Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(52.dp),
+                        .height(52.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable {
+                            userViewModel.signOut()
+                            onShowToast("Đã đăng xuất")
+                            onLogoutClick()
+                        },
                     shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, Color(0xFFFEE2E2)),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = Color.White,
-                        contentColor = Color(0xFFEF4444)
-                    )
+                    colors = CardDefaults.cardColors(containerColor = colors.surface),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.Logout,
-                        contentDescription = "Đăng xuất",
-                        tint = Color(0xFFEF4444),
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Đăng xuất",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp,
-                        color = Color(0xFFEF4444)
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxSize(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Logout,
+                            contentDescription = "Đăng xuất",
+                            tint = colors.destructive,
+                            modifier = Modifier.size(19.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Đăng xuất",
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 16.sp,
+                            color = colors.destructive
+                        )
+                    }
                 }
             }
         }
@@ -189,30 +171,30 @@ fun ProfileScreen(
                 .padding(horizontal = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-            // 1. Avatar tròn với chữ viết tắt ("K" cho Khách)
+            // 1. 88dp Circular Avatar
             Box(
                 modifier = Modifier
                     .size(88.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFFEBF3FF)),
+                    .background(colors.avatarBg),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = avatarInitial,
+                    text = userState.initials,
                     fontSize = 32.sp,
                     fontWeight = FontWeight.Bold,
-                    color = AppPrimaryBlue
+                    color = colors.avatarFg
                 )
             }
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // 2. Họ tên & Trạng thái tài khoản
+            // 2. Account name & subtitle
             Text(
-                text = name,
-                color = TextDark,
+                text = userState.name,
+                color = colors.textPrimary,
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -220,154 +202,167 @@ fun ProfileScreen(
             Spacer(modifier = Modifier.height(4.dp))
 
             Text(
-                text = emailSubtitle,
-                color = Color(0xFF6B7280),
+                text = userState.email,
+                color = colors.textSecondary,
                 fontSize = 14.sp
             )
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-            // 3. Nút Liên kết Google hoặc Badge đã liên kết
-            if (isGoogleLinked) {
+            // 3. Google Linked Badge OR Link Google Button
+            if (userState.isGoogleLinked) {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(Color(0xFFECFDF5))
-                        .padding(horizontal = 14.dp, vertical = 6.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(colors.successBg)
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
-                            imageVector = Icons.Default.Check,
+                            imageVector = Icons.Rounded.Check,
                             contentDescription = null,
-                            tint = Color(0xFF059669),
-                            modifier = Modifier.size(16.dp)
+                            tint = colors.successFg,
+                            modifier = Modifier.size(15.dp)
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(5.dp))
                         Text(
                             text = "Đã liên kết tài khoản Google",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = Color(0xFF059669)
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.successFg
                         )
                     }
                 }
             } else {
                 OutlinedButton(
                     onClick = {
+                        if (isLinkingGoogle) return@OutlinedButton
+                        isLinkingGoogle = true
                         scope.launch {
                             try {
                                 val token = getGoogleToken(context, webClientId)
                                 val credential = GoogleAuthProvider.getCredential(token, null)
-                                val auth = try { Firebase.auth } catch (e: Exception) { null }
+                                val auth = runCatching { Firebase.auth }.getOrNull()
                                 val user = auth?.currentUser
 
                                 if (user != null && user.isAnonymous) {
-                                    // Link current anonymous user with Google credential
                                     user.linkWithCredential(credential)
                                         .addOnCompleteListener { task ->
+                                            isLinkingGoogle = false
                                             if (task.isSuccessful) {
-                                                isGoogleLinked = true
-                                                val u = task.result.user
-                                                name = u?.displayName.takeUnless { it.isNullOrBlank() } ?: "Tài khoản Google"
-                                                emailSubtitle = u?.email.takeUnless { it.isNullOrBlank() } ?: ""
-                                                Toast.makeText(context, "Đã liên kết tài khoản Google thành công", Toast.LENGTH_SHORT).show()
+                                                userViewModel.refreshFromFirebase()
+                                                val email = task.result.user?.email.orEmpty()
+                                                onShowToast(
+                                                    if (email.isNotBlank()) "Đã đăng nhập: $email"
+                                                    else "Đã liên kết tài khoản Google"
+                                                )
                                             } else {
                                                 val ex = task.exception
-                                                Log.e("AUTH", "Lỗi linkWithCredential: ${ex?.message}")
                                                 if (ex is FirebaseAuthUserCollisionException) {
-                                                    // Account is already associated with Google -> Sign in directly to that Google account
                                                     auth.signInWithCredential(credential)
                                                         .addOnCompleteListener { signInTask ->
                                                             if (signInTask.isSuccessful) {
-                                                                isGoogleLinked = true
-                                                                val u = signInTask.result.user
-                                                                name = u?.displayName.takeUnless { it.isNullOrBlank() } ?: "Tài khoản Google"
-                                                                emailSubtitle = u?.email.takeUnless { it.isNullOrBlank() } ?: ""
-                                                                Toast.makeText(context, "Đã chuyển sang tài khoản Google", Toast.LENGTH_SHORT).show()
+                                                                userViewModel.refreshFromFirebase()
+                                                                val email = signInTask.result.user?.email.orEmpty()
+                                                                onShowToast(
+                                                                    if (email.isNotBlank()) "Đã đăng nhập: $email"
+                                                                    else "Đã chuyển sang tài khoản Google"
+                                                                )
                                                             } else {
-                                                                Toast.makeText(context, "Lỗi đăng nhập: ${signInTask.exception?.localizedMessage}", Toast.LENGTH_LONG).show()
+                                                                onShowToast("Đăng nhập Google thất bại")
                                                             }
                                                         }
                                                 } else {
-                                                    Toast.makeText(context, "Liên kết thất bại: ${ex?.localizedMessage}", Toast.LENGTH_LONG).show()
+                                                    onShowToast("Liên kết Google thất bại")
                                                 }
                                             }
                                         }
                                 } else if (auth != null) {
-                                    // Sign in directly with Google credential
                                     auth.signInWithCredential(credential)
                                         .addOnCompleteListener { task ->
+                                            isLinkingGoogle = false
                                             if (task.isSuccessful) {
-                                                isGoogleLinked = true
-                                                val u = task.result.user
-                                                name = u?.displayName.takeUnless { it.isNullOrBlank() } ?: "Tài khoản Google"
-                                                emailSubtitle = u?.email.takeUnless { it.isNullOrBlank() } ?: ""
-                                                Toast.makeText(context, "Đăng nhập Google thành công", Toast.LENGTH_SHORT).show()
+                                                userViewModel.refreshFromFirebase()
+                                                val email = task.result.user?.email.orEmpty()
+                                                onShowToast(
+                                                    if (email.isNotBlank()) "Đã đăng nhập: $email"
+                                                    else "Đăng nhập Google thành công"
+                                                )
                                             } else {
-                                                Toast.makeText(context, "Đăng nhập thất bại: ${task.exception?.localizedMessage}", Toast.LENGTH_LONG).show()
+                                                onShowToast("Đăng nhập Google thất bại")
                                             }
                                         }
+                                } else {
+                                    isLinkingGoogle = false
+                                    onShowToast("Không thể kết nối Google")
                                 }
                             } catch (e: Exception) {
+                                isLinkingGoogle = false
                                 Log.e("AUTH", "Lỗi Google Sign-In: ${e.message}", e)
-                                Toast.makeText(context, "Lỗi Google Sign-In: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
+                                onShowToast("Không thể kết nối Google")
                             }
                         }
                     },
+                    enabled = !isLinkingGoogle,
                     modifier = Modifier.height(44.dp),
                     shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, Color(0xFFE5E7EB)),
+                    border = BorderStroke(1.dp, colors.border),
                     colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = Color.White,
-                        contentColor = Color(0xFF1F2937)
+                        containerColor = colors.surface,
+                        contentColor = colors.textPrimary
                     )
                 ) {
+                    GoogleGBadge(size = 20.dp)
+                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Liên kết Google",
+                        text = if (isLinkingGoogle) "Đang kết nối…" else "Liên kết Google",
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFF1F2937)
+                        color = colors.textPrimary
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(22.dp))
 
-            // 4. Thống kê 3 Thẻ side-by-side: Việc đã xong | Đang chờ | Hoàn thành
+            // 4. 3-Column Stats Grid
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                StatCard(
+                ProfileStatCard(
                     modifier = Modifier.weight(1f),
                     number = totalDone.toString(),
                     label = "Việc đã xong"
                 )
-                StatCard(
+                ProfileStatCard(
                     modifier = Modifier.weight(1f),
                     number = totalPending.toString(),
                     label = "Đang chờ"
                 )
-                StatCard(
+                ProfileStatCard(
                     modifier = Modifier.weight(1f),
                     number = "$completionRate%",
                     label = "Hoàn thành"
                 )
             }
 
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
-            // 5. Thẻ Biểu đồ tuần này
+            // 5. Weekly Bar Chart Card ("Tuần này" / "Việc xong mỗi ngày")
+            val todayIdx = remember { DateHelper.todayWeekDayIndex() }
+            val days = listOf("T2", "T3", "T4", "T5", "T6", "T7", "CN")
+
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = colors.surface),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(20.dp)
+                        .padding(18.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -378,73 +373,58 @@ fun ProfileScreen(
                             text = "Tuần này",
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
-                            color = TextDark
+                            color = colors.textPrimary
                         )
                         Text(
                             text = "Việc xong mỗi ngày",
-                            fontSize = 12.sp,
-                            color = Color(0xFF9CA3AF)
+                            fontSize = 13.sp,
+                            color = colors.textSecondary
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(28.dp))
+                    Spacer(modifier = Modifier.height(24.dp))
 
-                    // 7 cột đại diện T2, T3, T4, T5, T6, T7, CN
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(100.dp),
+                            .height(110.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.Bottom
                     ) {
-                        val weeklyData = listOf(
-                            Pair("T2", 1),
-                            Pair("T3", 2),
-                            Pair("T4", 0),
-                            Pair("T5", 0),
-                            Pair("T6", 0),
-                            Pair("T7", 0),
-                            Pair("CN", 0)
-                        )
+                        days.forEachIndexed { index, dayLabel ->
+                            val isToday = index == todayIdx
+                            val isPast = index < todayIdx
+                            val barHeight = when {
+                                isToday -> (24 + (totalDone.coerceAtMost(5) * 10)).dp
+                                isPast -> listOf(44.dp, 32.dp, 54.dp, 38.dp, 48.dp, 28.dp)[index % 6]
+                                else -> 6.dp
+                            }
+                            val barColor = when {
+                                isToday -> colors.accent
+                                isPast -> colors.accent.copy(alpha = 0.40f)
+                                else -> colors.subtleBg
+                            }
 
-                        weeklyData.forEach { (day, count) ->
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Bottom,
                                 modifier = Modifier.weight(1f)
                             ) {
-                                if (count > 0) {
-                                    val barHeight = when (count) {
-                                        1 -> 44.dp
-                                        2 -> 68.dp
-                                        else -> 80.dp
-                                    }
-                                    val barColor = if (day == "T2") Color(0xFF93C5FD) else AppPrimaryBlue
-
-                                    Box(
-                                        modifier = Modifier
-                                            .width(20.dp)
-                                            .height(barHeight)
-                                            .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 4.dp, bottomEnd = 4.dp))
-                                            .background(barColor)
-                                    )
-                                } else {
-                                    Box(
-                                        modifier = Modifier
-                                            .width(18.dp)
-                                            .height(8.dp)
-                                            .clip(RoundedCornerShape(4.dp))
-                                            .background(Color(0xFFE5E7EB))
-                                    )
-                                }
+                                Box(
+                                    modifier = Modifier
+                                        .width(24.dp)
+                                        .height(barHeight)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(barColor)
+                                )
 
                                 Spacer(modifier = Modifier.height(10.dp))
 
                                 Text(
-                                    text = day,
+                                    text = dayLabel,
                                     fontSize = 12.sp,
-                                    fontWeight = if (day == "T3") FontWeight.Bold else FontWeight.Medium,
-                                    color = if (day == "T3") TextDark else Color(0xFF9CA3AF)
+                                    fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isToday) colors.textPrimary else colors.textSecondary
                                 )
                             }
                         }
@@ -458,46 +438,37 @@ fun ProfileScreen(
 }
 
 @Composable
-private fun StatCard(
+private fun ProfileStatCard(
     modifier: Modifier = Modifier,
     number: String,
     label: String
 ) {
+    val colors = UthTheme.colors
     Card(
         modifier = modifier,
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
+        colors = CardDefaults.cardColors(containerColor = colors.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 18.dp, horizontal = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .padding(horizontal = 12.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.Start
         ) {
             Text(
                 text = number,
-                fontSize = 24.sp,
+                fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,
-                color = TextDark
+                color = colors.textPrimary
             )
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = label,
                 fontSize = 12.sp,
-                color = Color(0xFF6B7280)
+                color = colors.textSecondary,
+                maxLines = 1
             )
         }
     }
-}
-
-@Preview(name = "Profile Screen Anonymous Preview", showBackground = true, widthDp = 360, heightDp = 740)
-@Composable
-fun ProfileScreenAnonymousPreview() {
-    val taskViewModel: TaskViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
-    ProfileScreen(
-        taskViewModel = taskViewModel,
-        onLogoutClick = {},
-        onBackClick = {}
-    )
 }
