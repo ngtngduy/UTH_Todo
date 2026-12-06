@@ -1,6 +1,19 @@
-# UTH Todo
+<p align="center">
+  <img src="assets/logo.svg" width="108" height="108" alt="UTH Todo Logo" />
+</p>
 
-> **Việc học, việc nhà — gọn gàng mỗi ngày**
+<h1 align="center">UTH Todo</h1>
+
+<p align="center">
+  <strong>Việc học, việc nhà — gọn gàng mỗi ngày</strong>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Kotlin-2.4.0-7F52FF?logo=kotlin&logoColor=white" alt="Kotlin" />
+  <img src="https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?logo=jetpackcompose&logoColor=white" alt="Jetpack Compose" />
+  <img src="https://img.shields.io/badge/Android-API%2024%2B-3DDC84?logo=android&logoColor=white" alt="Android API 24+" />
+  <img src="https://img.shields.io/badge/Firebase-Auth-FFCA28?logo=firebase&logoColor=black" alt="Firebase Auth" />
+</p>
 
 Ứng dụng quản lý công việc cá nhân trên Android dành cho sinh viên (môn **Lập trình thiết bị di động – UTH**), được xây dựng hoàn toàn bằng **Kotlin** và **Jetpack Compose** theo kiến trúc **MVVM** với đầy đủ **10 màn hình**, hỗ trợ **Chế độ Sáng / Tối / Tự động**, **4 màu chủ đạo**, và đăng nhập **Google / Khách** qua **Firebase Authentication**.
 
